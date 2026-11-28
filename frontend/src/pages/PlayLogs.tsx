@@ -6,8 +6,10 @@ import { LibraryIcon } from "../components/LibraryIcon";
 import { PlayLogCard } from "../components/PlayLogCard";
 import { OngoingGamesList } from "../components/OngoingGamesList";
 import { PlayLogChart, PlayLogLeaderboard } from "../components/PlayLogInsights";
+import { ScoreAccumulator } from "../components/ScoreAccumulator";
 import { api, getErrorMessage } from "../lib/api";
 import { createLocalId } from "../lib/localId";
+import { rankByScore } from "../lib/scoreRanking";
 import { Game, PlayLog, PlayLogStatistics, Player as AppPlayer, Tag } from "../types";
 
 interface PlayLogPageResponse {
@@ -245,19 +247,29 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
   }
 
   function updateParticipant(key: string, changes: Partial<ParticipantDraft>) {
-    setDraft((current) => ({
-      ...current,
-      participants: current.participants.map((participant) =>
+    setDraft((current) => {
+      const participants = current.participants.map((participant) =>
         participant.key === key ? { ...participant, ...changes } : participant,
-      ),
-    }));
+      );
+      return {
+        ...current,
+        participants: "score" in changes ? rankByScore(participants) : participants,
+      };
+    });
   }
 
   async function saveLog(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSaving(true);
     setError("");
     setNotice("");
+    const appPlayerIds = draft.participants
+      .filter((participant) => participant.kind === "account" && participant.playerId)
+      .map((participant) => participant.playerId);
+    if (new Set(appPlayerIds).size !== appPlayerIds.length) {
+      setError("Each app user can only be added once.");
+      return;
+    }
+    setSaving(true);
     const payload = {
       ...(draft.gameType === "library"
         ? { gameId: draft.gameId }
@@ -644,7 +656,7 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
                 </Button>
               </div>
               <p className="play-log-editor__hint">
-                Ties are welcome: give tied players the same place. Leave placement blank for cooperative or unranked games; first place defines winner statistics.
+                Places update automatically by score, with the highest total first and ties sharing a place. You can still change places manually for games that score differently.
               </p>
               {draft.participants.map((participant, index) => (
                 <fieldset className="play-log-participant-editor" key={participant.key}>
@@ -668,7 +680,19 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
                       <span className="field-label">App player</span>
                       <select required value={participant.playerId} onChange={(event) => updateParticipant(participant.key, { playerId: event.target.value })}>
                         <option value="">Choose a player</option>
-                        {players.map((appPlayer) => <option key={appPlayer.id} value={appPlayer.id}>{appPlayer.fullName}</option>)}
+                        {players.map((appPlayer) => {
+                          const selectedElsewhere = draft.participants.some((other) =>
+                            other.key !== participant.key
+                            && other.kind === "account"
+                            && other.playerId === appPlayer.id,
+                          );
+                          const disabled = selectedElsewhere && participant.playerId !== appPlayer.id;
+                          return (
+                            <option disabled={disabled} key={appPlayer.id} value={appPlayer.id}>
+                              {appPlayer.fullName}{disabled ? " (already added)" : ""}
+                            </option>
+                          );
+                        })}
                       </select>
                     </label>
                   ) : (
@@ -681,17 +705,17 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
                     Place
                     <input min="1" max="1000" type="number" placeholder="Unranked" value={participant.placement} onChange={(event) => updateParticipant(participant.key, { placement: event.target.value })} />
                   </label>
-                  <label>
-                    Score
-                    <input type="number" value={participant.score} onChange={(event) => updateParticipant(participant.key, { score: event.target.value })} />
-                  </label>
+                  <ScoreAccumulator
+                    onChange={(score) => updateParticipant(participant.key, { score })}
+                    value={participant.score}
+                  />
                   <Button
                     aria-label={`Remove player ${index + 1}`}
                     className="play-log-participant-editor__remove"
                     disabled={draft.participants.length === 1}
                     onClick={() => setDraft((value) => ({
                       ...value,
-                      participants: value.participants.filter((item) => item.key !== participant.key),
+                      participants: rankByScore(value.participants.filter((item) => item.key !== participant.key)),
                     }))}
                     type="button"
                   >

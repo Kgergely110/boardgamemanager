@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma.js";
+import { emptyClosedGameNightWhere } from "../lib/gameNightCleanup.js";
 import { sendApiError, sendValidationError } from "../lib/http.js";
 
 const router = Router();
@@ -573,21 +574,31 @@ router.delete("/:id", async (req: Request, res: Response) => {
     sendValidationError(res, id.error, "Invalid play log id");
     return;
   }
-  const existing = await prisma.playLog.findFirst({
-    where: {
-      id: id.data,
-      OR: [
-        { game: { is: { deletedGame: { is: null } } } },
-        { guestGameId: { not: null } },
-      ],
-    },
-    select: { id: true },
+  const deleted = await prisma.$transaction(async (transaction) => {
+    const existing = await transaction.playLog.findFirst({
+      where: {
+        id: id.data,
+        OR: [
+          { game: { is: { deletedGame: { is: null } } } },
+          { guestGameId: { not: null } },
+        ],
+      },
+      select: { id: true, gameNightId: true },
+    });
+    if (!existing) return false;
+
+    await transaction.playLog.delete({ where: { id: existing.id } });
+    if (existing.gameNightId) {
+      await transaction.gameNight.deleteMany({
+        where: emptyClosedGameNightWhere(existing.gameNightId),
+      });
+    }
+    return true;
   });
-  if (!existing) {
+  if (!deleted) {
     sendApiError(res, 404, "Play log not found");
     return;
   }
-  await prisma.playLog.delete({ where: { id: existing.id } });
   res.status(204).end();
 });
 

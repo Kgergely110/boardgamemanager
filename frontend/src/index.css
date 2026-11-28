@@ -885,6 +885,12 @@ a, a:hover { text-decoration: none; }
 .play-log-participant-editor legend { padding: 0 5px; color: #8a8171; font: 700 14px var(--font-ui); letter-spacing: .08em; text-transform: none; }
 .play-log-participant-editor label { font-size: 14px; }
 .play-log-participant-editor select, .play-log-participant-editor input { min-height: 36px; padding: 7px 8px; font-size: 14px; }
+.score-accumulator { min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 6px; }
+.score-accumulator__entry { min-width: 0; grid-column: 1 / -1; display: grid; gap: 5px; color: var(--muted); font: 700 14px var(--font-ui); }
+.score-accumulator__entry input { width: 100%; min-width: 0; min-height: 36px; padding: 7px 8px; border: 1px solid var(--surface-border); border-radius: 8px; color: var(--ink); background: var(--surface); font: 14px var(--font-ui); }
+.score-accumulator__action { min-width: 0; min-height: 36px; padding: 0 8px; font-size: 14px; }
+.score-accumulator__total { grid-column: 1 / -1; color: var(--ink); font: 600 14px var(--font-ui); }
+.play-log-participant-editor > .score-accumulator { grid-column: span 2; }
 .play-log-participant-editor__remove { min-height: 34px; padding: 0 7px; border: 0; color: #8a4c40; background: transparent; font: 14px var(--font-ui); text-decoration: none; }
 .play-log-participant-editor__remove:disabled { cursor: not-allowed; opacity: .4; }
 .play-log-editor__footer { display: flex; justify-content: flex-end; gap: 9px; margin-top: 19px; padding-top: 15px; border-top: 1px solid #ddd2bf; }
@@ -1072,7 +1078,8 @@ a, a:hover { text-decoration: none; }
 .ongoing-game-confirm > .ongoing-game-confirm__error { color: var(--negative-text); }
 .ongoing-game-confirm > .ongoing-game-confirm__night { color: var(--rail-accent); font-weight: 700; }
 .ongoing-game-closeout__players { display: grid; gap: 7px; max-height: min(45vh, 360px); overflow-y: auto; margin-top: 16px; }
-.ongoing-game-closeout__player { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, .7fr) minmax(110px, .6fr); align-items: end; gap: 9px; margin: 0; padding: 9px 10px 10px; border: 1px solid var(--surface-border); border-radius: 10px; background: var(--surface-muted); }
+.ongoing-game-closeout__player { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, .7fr); align-items: end; gap: 9px; margin: 0; padding: 9px 10px 10px; border: 1px solid var(--surface-border); border-radius: 10px; background: var(--surface-muted); }
+.ongoing-game-closeout__player > .score-accumulator { grid-column: 1 / -1; }
 .ongoing-game-closeout__player legend { max-width: 100%; padding: 0 4px; color: var(--ink); font: 700 14px var(--font-ui); overflow-wrap: anywhere; }
 .ongoing-game-closeout__player label { min-width: 0; display: grid; gap: 5px; color: var(--muted); font: 700 14px var(--font-ui); letter-spacing: .05em; text-transform: none; }
 .ongoing-game-closeout__player label span { color: var(--muted); font-size: 14px; font-weight: 400; letter-spacing: 0; text-transform: none; }
@@ -1413,6 +1420,7 @@ a, a:hover { text-decoration: none; }
   .play-log-modal-backdrop { align-items: start; padding: 12px; }
   .play-log-editor, .play-log-delete-dialog { max-height: calc(100vh - 24px); padding: 21px 16px; }
   .play-log-editor__fields, .play-log-participant-editor { grid-template-columns: 1fr; }
+  .play-log-participant-editor > .score-accumulator { grid-column: 1 / -1; }
   .play-log-editor__wide { grid-column: auto; }
   .play-log-editor__footer { justify-content: stretch; }
   .play-log-editor__footer .button { flex: 1; }

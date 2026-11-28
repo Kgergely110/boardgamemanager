@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma.js";
+import { emptyClosedGameNightWhere } from "../lib/gameNightCleanup.js";
 import { sendApiError, sendValidationError } from "../lib/http.js";
 
 const router = Router();
@@ -105,6 +106,7 @@ function presentGameNightRecap(gameNight: GameNightRecapRecord) {
 }
 
 router.get("/", async (_req: Request, res: Response) => {
+  await prisma.gameNight.deleteMany({ where: emptyClosedGameNightWhere() });
   const gameNights = await prisma.gameNight.findMany({
     orderBy: [{ startedAt: "desc" }, { id: "desc" }],
     take: 12,
@@ -120,6 +122,7 @@ router.get("/:id", async (req: Request, res: Response) => {
     return;
   }
 
+  await prisma.gameNight.deleteMany({ where: emptyClosedGameNightWhere(id.data) });
   const gameNight = await prisma.gameNight.findUnique({
     where: { id: id.data },
     include: gameNightRecapInclude,

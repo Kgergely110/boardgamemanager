@@ -8,8 +8,8 @@ A self-hosted board-game library for organizing games, their physical locations,
 - **Game records:** Store a game's name, publisher, release year, player range, minimum age, play time, description, cover image, and tags. Images can be uploaded or linked by URL.
 - **Documents and tags:** Keep Markdown rules and other game documents, including mission or scenario material. Create reusable tags and associate them with games.
 - **Players and feedback:** Maintain registered player accounts as well as guest names for play logs. Players can rate games; the library can also record game awards.
-- **Play history and insights:** Create, edit, filter, and delete play logs. Record participants, scores and placements, duration, date, and location. Explore play frequency and results by game, tag, player, and time period; tied results are treated fairly in the insights.
-- **Game nights:** Group logs into a game night, view a recap and standings, and download a one-page PDF certificate for the winning player when the night is closed.
+- **Play history and insights:** Create, edit, filter, and delete play logs. Record participants, scores and placements, duration, date, and location. Build scores from multiple point values with Add and Subtract controls; places update automatically from highest score, with ties sharing a place. Each registered app user can be listed only once per log. Explore play frequency and results by game, tag, player, and time period.
+- **Game nights:** Group logs into a game night, view a recap and standings, and download a one-page PDF certificate for the winning player when the night is closed. Closed game nights with no play logs or ongoing games are removed automatically.
 - **Ongoing games:** Track a game in progress, pause or resume its timer, and finish it by creating a play log.
 - **Collection pulse:** See recent collection activity, including games added and played.
 - **Glossary:** Create and search categories and Markdown entries describing game concepts and types.
