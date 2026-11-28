@@ -1,8 +1,10 @@
 import { Button, ButtonLink, Eyebrow, FeedbackMessage } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
+import { ScoreAccumulator } from "../components/ScoreAccumulator";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, getErrorMessage } from "../lib/api";
+import { rankByScore } from "../lib/scoreRanking";
 import { getSpotifyEmbed } from "../lib/spotifyEmbed";
 import { AmbienceSet, OngoingGame as OngoingGameRecord, Player as AppPlayer } from "../types";
 
@@ -158,6 +160,20 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
     setConfirmFinish(false);
     if (closeoutWasRunning) await changeClock("resume");
     setCloseoutWasRunning(false);
+  }
+
+  function updateCloseoutScore(participantId: string, score: string) {
+    if (!ongoingGame) return;
+    setCloseoutResults((current) => {
+      const participantResults = ongoingGame.participants.map(({ id }) => {
+        const result = current[id] ?? { placement: "", score: "" };
+        return { id, ...result, score: id === participantId ? score : result.score };
+      });
+      return rankByScore(participantResults).reduce<Record<string, CloseoutResult>>((results, result) => {
+        results[result.id] = { placement: result.placement, score: result.score };
+        return results;
+      }, {});
+    });
   }
 
   async function finishGame(event: FormEvent<HTMLFormElement>) {
@@ -354,7 +370,7 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
           <form className="ongoing-game-confirm" onSubmit={(event) => void finishGame(event)} role="dialog" aria-modal="true" aria-labelledby="ongoing-game-confirm-title">
             <Eyebrow>SAVE THIS SESSION</Eyebrow>
             <h2 id="ongoing-game-confirm-title">How did the table finish?</h2>
-            <p>The clock is paused while you enter results. Places are optional, ties are welcome, and placement points are 3 for first, 2 for second, and 1 for third.</p>
+            <p>The clock is paused while you enter results. Scores set places automatically (highest total first; ties share a place), and you can adjust places manually. Placement points are 3 for first, 2 for second, and 1 for third.</p>
             {ongoingGame.gameNightId && <p className="ongoing-game-confirm__night">This log will count toward tonight’s game-night standings.</p>}
             <div className="ongoing-game-closeout__players">
               {ongoingGame.participants.map((participant) => {
@@ -382,22 +398,11 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
                         })}
                       </select>
                     </label>
-                    <label>
-                      Score <span>(optional)</span>
-                      <input
+                    <ScoreAccumulator
                         disabled={clockAction === "finish"}
-                        onChange={(event) => setCloseoutResults((current) => ({
-                          ...current,
-                          [participant.id]: {
-                            ...(current[participant.id] ?? { placement: "", score: "" }),
-                            score: event.target.value,
-                          },
-                        }))}
-                        step="1"
-                        type="number"
+                        onChange={(score) => updateCloseoutScore(participant.id, score)}
                         value={result.score}
-                      />
-                    </label>
+                    />
                   </fieldset>
                 );
               })}
