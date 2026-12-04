@@ -6,6 +6,7 @@ import { api, getErrorMessage, isUnauthorizedError, setAuthToken } from "./lib/a
 import { Ambience } from "./pages/Ambience";
 import { GameDetails } from "./pages/GameDetails";
 import { Library } from "./pages/Library";
+import { Loans } from "./pages/Loans";
 import { LetsPlay } from "./pages/LetsPlay";
 import { OngoingGame } from "./pages/OngoingGame";
 import { PlayLogs } from "./pages/PlayLogs";
@@ -32,6 +33,7 @@ function AuthenticatedApp({ player, onLogout }: { player: Player; onLogout: () =
       <Route path="/wiki" element={<Wiki player={player} onLogout={logout} />} />
       <Route path="/ambience" element={<Ambience player={player} onLogout={logout} />} />
       <Route path="/wishlist" element={<Wishlist player={player} onLogout={logout} />} />
+      <Route path="/loans" element={<Loans player={player} onLogout={logout} />} />
       <Route path="*" element={<Library player={player} onLogout={logout} />} />
     </Routes>
   );
@@ -100,6 +102,8 @@ function App() {
       document.title = "Game Atmospheres | The Game Library";
     } else if (pathname === "/wishlist") {
       document.title = "The Wish List | The Game Library";
+    } else if (pathname === "/loans") {
+      document.title = "Loans | The Game Library";
     } else if (pathname.startsWith("/games/")) {
       document.title = "Game Dossier | The Game Library";
     } else {

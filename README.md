@@ -10,6 +10,7 @@ A self-hosted board-game library for organizing games, their physical locations,
 - **Players and feedback:** Maintain registered player accounts as well as guest names for play logs. Players can rate games; the library can also record game awards.
 - **Play history and insights:** Create, edit, filter, and delete play logs. Record participants, scores and placements, duration, date, and location. Build scores from multiple point values with Add and Subtract controls; places update automatically from highest score, with ties sharing a place. Each registered app user can be listed only once per log. Explore play frequency and results by game, tag, player, and time period.
 - **Game nights:** Group logs into a game night, view a recap and standings, and download a one-page PDF certificate for the winning player when the night is closed. Closed game nights with no play logs or ongoing games are removed automatically.
+- **Game loans:** Track games borrowed from others or lent from the collection, expected return dates, notes, overdue items, and returned-loan history. Lent games remain visible in the library with an “On loan” label and borrower details; they are excluded from play selection. Borrowed games are selectable in Let’s play and suggested when recording a play log, without being added to owned inventory.
 - **Ongoing games:** Track a game in progress, pause or resume its timer, and finish it by creating a play log.
 - **Collection pulse:** See recent collection activity, including games added and played.
 - **Glossary:** Create and search categories and Markdown entries describing game concepts and types.
@@ -174,6 +175,15 @@ Resource routes require a bearer token. `GET /health`, `GET /api/auth/status`, `
 | `POST` | `/api/ongoing-games/{id}/resume` | Resume an ongoing game |
 | `POST` | `/api/ongoing-games/{id}/finish` | Finish a game and create its play log |
 
+### Game loans
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/loans` | List, search, and filter loan records; supports `status`, `direction`, `q`, `gameId`, `page`, and `pageSize` |
+| `POST` | `/api/loans` | Record a game borrowed from someone or lent from the collection |
+| `PATCH` | `/api/loans/{id}` | Edit loan details or set/clear `returnedAt` |
+| `DELETE` | `/api/loans/{id}` | Delete a loan record |
+
 ### Glossary, ambience, and wishlist
 
 | Method | Path | Purpose |
@@ -217,23 +227,18 @@ npx prisma migrate deploy
 
 For local schema development, use `npx prisma migrate dev`. `npx prisma studio` opens Prisma Studio for inspecting the database.
 
+## Container image publishing
+
+GitHub Actions builds separate `backend` and `frontend` images. On pushes to `main` and version tags, it publishes them to `ghcr.io/kgergely110/boardgamemanager/backend` and `ghcr.io/kgergely110/boardgamemanager/frontend`.
+
 ## Authentication and security behavior
 
-<<<<<<< HEAD
-The Docker workflow builds separate development images for `backend` and
-`frontend`. On pushes to `main` and version tags, it publishes them to
-`ghcr.io/kgergely110/boardgamemanager/backend` and
-`ghcr.io/kgergely110/boardgamemanager/frontend`, respectively.
-
-## Database Schema Highlights
-=======
 - Passwords are hashed with bcrypt; login returns a signed JWT bearer token that expires after seven days.
 - The first administrator is created through the setup flow. Setup closes after that account exists.
 - Normal API access requires `Authorization: Bearer <token>`. Registered players are accounts; play-log participants may also be unregistered guest names.
 - The backend validates request data with Zod, sets security headers with Helmet, applies configured CORS, limits JSON request bodies to 1 MiB, and validates uploaded image type and content.
 - Uploaded images are served from `/uploads`; the upload directory is controlled by `UPLOAD_DIR`.
 - The development-only `/api/dev/users` route is not mounted when `NODE_ENV=production`.
->>>>>>> 1da4cdf (refactor components and error handling)
 
 The supplied Compose configuration is for development: it uses the development servers and sample PostgreSQL credentials, and it does not provide TLS termination or a production reverse proxy. Do not expose it directly to the public internet. For a production deployment, use production database credentials and a strong `JWT_SECRET`, run migrations before starting the API, and serve the frontend and API through a trusted same-origin HTTPS reverse proxy. The frontend expects `/api` and `/uploads` to be routed to the backend.
 

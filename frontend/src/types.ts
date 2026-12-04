@@ -57,6 +57,24 @@ export interface Game {
     depth?: number | null;
   };
   tags: Tag[];
+  activeLoan?: Pick<GameLoan, "counterparty" | "dueAt"> | null;
+}
+
+export type LoanDirection = "LENT" | "BORROWED";
+
+export interface GameLoan {
+  id: string;
+  direction: LoanDirection;
+  gameId: string | null;
+  game: Pick<Game, "id" | "name" | "maker"> | null;
+  title: string;
+  counterparty: string;
+  loanedAt: string;
+  dueAt: string | null;
+  returnedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface DeletedGameMatch {

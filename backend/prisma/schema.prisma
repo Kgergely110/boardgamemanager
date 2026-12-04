@@ -24,6 +24,11 @@ enum WishlistPriority {
   HIGH
 }
 
+enum LoanDirection {
+  LENT
+  BORROWED
+}
+
 // Players who can log in or just be referenced in play logs
 model Player {
   id        String   @id @default(uuid())
@@ -124,6 +129,7 @@ model Game {
   documents      GameDocument[]
   ratings        GameRating[]
   awards         GameAward[]
+  loans          Loan[]
   ambienceSets   AmbienceSet[]  @relation("AmbienceSetGames")
   wishlistOrigin WishlistItem?  @relation("WishlistAcquiredGame")
 
@@ -163,6 +169,24 @@ model WishlistItem {
   @@index([status, priority, createdAt])
   @@index([title])
   @@index([addedById])
+}
+
+model Loan {
+  id           String        @id @default(uuid())
+  direction    LoanDirection
+  gameId       String?
+  game         Game?         @relation(fields: [gameId], references: [id], onDelete: Restrict)
+  title        String
+  counterparty String
+  loanedAt     DateTime      @default(now())
+  dueAt        DateTime?
+  returnedAt   DateTime?
+  notes        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([direction, returnedAt, loanedAt])
+  @@index([gameId])
 }
 
 model WishlistInterest {
@@ -269,8 +293,8 @@ model AmbienceLink {
 
 // Play session log
 model GameNight {
-  id        String   @id @default(uuid())
-  startedAt DateTime @default(now())
+  id        String    @id @default(uuid())
+  startedAt DateTime  @default(now())
   endedAt   DateTime?
 
   playLogs     PlayLog[]

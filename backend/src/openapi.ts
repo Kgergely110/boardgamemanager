@@ -52,6 +52,12 @@ import {
 } from "./routes/wishlist.js";
 import { idSchema as gameNightIdSchema } from "./routes/gameNights.js";
 import { idSchema as feedbackGameIdSchema } from "./routes/gameFeedback.js";
+import {
+  createLoanSchema,
+  idSchema as loanIdSchema,
+  listLoanQuerySchema,
+  updateLoanSchema,
+} from "./routes/loans.js";
 
 extendZodWithOpenApi(z);
 
@@ -224,6 +230,10 @@ const routes: RouteDefinition[] = [
   { method: "delete", path: "/api/wishlist/{id}", tag: "Wishlist", summary: "Permanently remove an archived wishlist item", success: 204, params: interestParams, errors: [400, 401, 404, 409] },
   { method: "put", path: "/api/wishlist/{id}/interests/me", tag: "Wishlist", summary: "Register the current player's interest", success: 204, params: interestParams, errors: [400, 401, 404, 409] },
   { method: "delete", path: "/api/wishlist/{id}/interests/me", tag: "Wishlist", summary: "Remove the current player's interest", success: 204, params: interestParams, errors: [400, 401, 404] },
+  { method: "get", path: "/api/loans", tag: "Loans", summary: "List, search, and filter game loans", success: 200, query: listLoanQuerySchema },
+  { method: "post", path: "/api/loans", tag: "Loans", summary: "Record a game loan", success: 201, body: createLoanSchema, errors: [400, 401, 404, 409, 422] },
+  { method: "patch", path: "/api/loans/{id}", tag: "Loans", summary: "Update or return a game loan", success: 200, params: z.object({ id: loanIdSchema }), body: updateLoanSchema, errors: [400, 401, 404, 422] },
+  { method: "delete", path: "/api/loans/{id}", tag: "Loans", summary: "Delete a game loan record", success: 204, params: z.object({ id: loanIdSchema }) },
 ];
 
 for (const route of routes) addRoute(route);
@@ -252,6 +262,7 @@ const generatedDocument = new OpenApiGeneratorV3(registry.definitions).generateD
     { name: "Wiki", description: "Glossary categories and entries" },
     { name: "Ambience", description: "Music and visual ambience setups" },
     { name: "Wishlist", description: "Shared wishlist items and interest" },
+    { name: "Loans", description: "Games borrowed from others or lent from the collection" },
   ],
 });
 

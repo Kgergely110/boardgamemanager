@@ -25,6 +25,7 @@ import gameNightRoutes from "./routes/gameNights.js";
 import wikiRoutes from "./routes/wiki.js";
 import ambienceRoutes from "./routes/ambience.js";
 import wishlistRoutes from "./routes/wishlist.js";
+import loanRoutes from "./routes/loans.js";
 import prisma from "./lib/prisma.js";
 
 dotenv.config();
@@ -82,6 +83,7 @@ app.use("/api/ongoing-games", authenticateToken, ongoingGameRoutes);
 app.use("/api/wiki", authenticateToken, wikiRoutes);
 app.use("/api/ambience", authenticateToken, ambienceRoutes);
 app.use("/api/wishlist", authenticateToken, wishlistRoutes);
+app.use("/api/loans", authenticateToken, loanRoutes);
 
 // 404 handler
 app.use((_req: Request, res: Response) => {
