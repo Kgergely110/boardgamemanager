@@ -8,9 +8,10 @@ import { OngoingGamesList } from "../components/OngoingGamesList";
 import { PlayLogChart, PlayLogLeaderboard } from "../components/PlayLogInsights";
 import { ScoreAccumulator } from "../components/ScoreAccumulator";
 import { api, getErrorMessage } from "../lib/api";
+import { getActiveLoans } from "../lib/loans";
 import { createLocalId } from "../lib/localId";
 import { rankByScore } from "../lib/scoreRanking";
-import { Game, PlayLog, PlayLogStatistics, Player as AppPlayer, Tag } from "../types";
+import { Game, GameLoan, PlayLog, PlayLogStatistics, Player as AppPlayer, Tag } from "../types";
 
 interface PlayLogPageResponse {
   data: PlayLog[];
@@ -126,6 +127,7 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
   const [games, setGames] = useState<Game[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [players, setPlayers] = useState<{ id: string; fullName: string }[]>([]);
+  const [borrowedLoans, setBorrowedLoans] = useState<GameLoan[]>([]);
   const [resourcesLoading, setResourcesLoading] = useState(true);
   const [resourcesRevision, setResourcesRevision] = useState(0);
   const [resourceError, setResourceError] = useState("");
@@ -153,8 +155,9 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
       api.get<{ data: Game[] }>("/games"),
       api.get<{ data: Tag[] }>("/tags"),
       api.get<{ data: { id: string; fullName: string }[] }>("/players"),
+      getActiveLoans("BORROWED"),
     ])
-      .then(([gameResult, tagResult, playerResult]) => {
+      .then(([gameResult, tagResult, playerResult, borrowedResult]) => {
         if (!active) return;
         if (gameResult.status === "fulfilled") setGames(gameResult.value.data.data);
         else setResourceError(getErrorMessage(gameResult.reason));
@@ -162,6 +165,8 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
         else setResourceError(getErrorMessage(tagResult.reason));
         if (playerResult.status === "fulfilled") setPlayers(playerResult.value.data.data);
         else setResourceError(getErrorMessage(playerResult.reason));
+        if (borrowedResult.status === "fulfilled") setBorrowedLoans(borrowedResult.value);
+        else setResourceError(getErrorMessage(borrowedResult.reason));
       })
       .catch((requestError: unknown) => {
         if (active) setResourceError(getErrorMessage(requestError));
@@ -624,14 +629,18 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
                   <span className="field-label">Guest game name</span>
                   <input
                     autoComplete="off"
+                    list="borrowed-game-title-suggestions"
                     maxLength={120}
                     placeholder="The game you played away from your library"
                     required
                     value={draft.guestGameName}
                     onChange={(event) => setDraft((value) => ({ ...value, guestGameName: event.target.value }))}
                   />
+                  <datalist id="borrowed-game-title-suggestions">
+                    {borrowedLoans.map((loan) => <option key={loan.id} value={loan.title}>{`Borrowed from ${loan.counterparty}`}</option>)}
+                  </datalist>
                   <small className="play-log-editor__help">
-                    Guest game names are saved and matching names are grouped in statistics.
+                    Guest game names are saved and matching names are grouped in statistics. Current borrowed titles are available as suggestions.
                   </small>
                 </label>
               )}

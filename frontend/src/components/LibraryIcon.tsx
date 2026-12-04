@@ -1,6 +1,6 @@
-import { Archive, AudioLines, Award, BookText, CircleUserRound, Dices, Heart, LibraryBig, ScrollText, type LucideIcon } from "lucide-react";
+import { Archive, AudioLines, Award, BookText, CircleUserRound, Dices, HandCoins, Heart, LibraryBig, ScrollText, type LucideIcon } from "lucide-react";
 
-export type LibraryIconName = "collection" | "shelf" | "chronicle" | "play" | "wiki" | "ambience" | "wishlist" | "user" | "award";
+export type LibraryIconName = "collection" | "shelf" | "chronicle" | "play" | "wiki" | "ambience" | "wishlist" | "loans" | "user" | "award";
 const iconByName: Record<LibraryIconName, LucideIcon> = {
   collection: LibraryBig,
   shelf: Archive,
@@ -9,6 +9,7 @@ const iconByName: Record<LibraryIconName, LucideIcon> = {
   wiki: BookText,
   ambience: AudioLines,
   wishlist: Heart,
+  loans: HandCoins,
   user: CircleUserRound,
   award: Award,
 };

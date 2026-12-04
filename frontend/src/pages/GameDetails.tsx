@@ -10,6 +10,7 @@ import {
   GameAward,
   GameDetails as GameDetailsRecord,
   GameDocument,
+  GameLoan,
   GameRating,
   GameReviews,
   PlayLog,
@@ -103,6 +104,9 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
   const location = useLocation();
   const backTo = typeof location.state?.from === "string" ? location.state.from : "/";
   const [game, setGame] = useState<GameDetailsRecord | null>(null);
+  const [activeLoan, setActiveLoan] = useState<GameLoan | null>(null);
+  const [loanStatusError, setLoanStatusError] = useState("");
+  const [loanStatusLoading, setLoanStatusLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loadFailed, setLoadFailed] = useState(false);
@@ -213,6 +217,9 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
     setOpenDocumentIds(new Set());
     setPendingDocumentDelete(null);
     setPlayLogsPage(1);
+    setActiveLoan(null);
+    setLoanStatusError("");
+    setLoanStatusLoading(Boolean(gameId));
     api.get<{ data: GameDetailsRecord }>(`/games/${gameId}`)
       .then(({ data }) => {
         if (active) {
@@ -232,6 +239,25 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
       .finally(() => {
         if (active) setLoading(false);
       });
+    if (gameId) {
+      const params = new URLSearchParams({
+        direction: "LENT",
+        status: "ACTIVE",
+        gameId,
+        page: "1",
+        pageSize: "1",
+      });
+      api.get<{ data: GameLoan[] }>(`/loans?${params.toString()}`)
+        .then(({ data }) => {
+          if (active) setActiveLoan(data.data[0] ?? null);
+        })
+        .catch((requestError: unknown) => {
+          if (active) setLoanStatusError(getErrorMessage(requestError));
+        })
+        .finally(() => {
+          if (active) setLoanStatusLoading(false);
+        });
+    } else setLoanStatusLoading(false);
     api.get<{ data: Tag[] }>("/tags")
       .then(({ data }) => {
         if (active) setAvailableTags(data.data);
@@ -675,6 +701,24 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                   <span className="dossier-location__icon"><LibraryIcon name="shelf" /></span>
                   {game.shelf.name} <i>·</i> Level {game.shelfNumber}
                 </p>
+                {loanStatusError && (
+                  <FeedbackMessage
+                    className="notice notice--error"
+                    message={`Loan status: ${loanStatusError}`}
+                    onDismiss={() => setLoanStatusError("")}
+                  />
+                )}
+                {activeLoan ? (
+                  <div className="dossier-loan-status">
+                    <p>
+                      <strong>On loan</strong> to {activeLoan.counterparty}
+                      {activeLoan.dueAt && <> · Expected back {new Date(activeLoan.dueAt).toLocaleDateString()}</>}
+                    </p>
+                    <ButtonLink to={`/loans?direction=LENT&q=${encodeURIComponent(game.name)}`} variant="quiet">View loan</ButtonLink>
+                  </div>
+                ) : !loanStatusLoading && !loanStatusError ? (
+                  <ButtonLink to={`/loans?lendGame=${encodeURIComponent(game.id)}`} variant="quiet">Lend game</ButtonLink>
+                ) : loanStatusLoading ? <span className="dossier-loan-check" role="status">Checking loan status…</span> : null}
                 {game.tags.length > 0 && (
                   <div className="dossier-tags" aria-label="Game tags">
                     {game.tags.map((tag) => (

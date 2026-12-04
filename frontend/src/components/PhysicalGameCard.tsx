@@ -108,11 +108,11 @@ export function PhysicalGameCard({
     >
       <article
         className={`physical-game physical-game--${game.orientation} physical-game--tone-${index % 5} ${isSearchMatch ? "is-search-match" : ""} ${isHovered ? "is-hovered" : ""} ${isDimmed ? "is-dimmed" : ""} ${isSelected ? "is-selected" : ""}`}
-        title={`${game.name} by ${game.maker}`}
+        title={`${game.name} by ${game.maker}${game.activeLoan ? ` · On loan to ${game.activeLoan.counterparty}` : ""}`}
       >
         <Button
           aria-expanded={isSelected}
-          aria-label={`${game.name}, ${game.orientation}${arranging ? ", draggable" : ""}`}
+          aria-label={`${game.name}, ${game.orientation}${game.activeLoan ? `, on loan to ${game.activeLoan.counterparty}` : ""}${arranging ? ", draggable" : ""}`}
           className="physical-game__select"
           onClick={() => onSelect(game.id)}
           type="button"
@@ -122,6 +122,7 @@ export function PhysicalGameCard({
             <span><HighlightedText text={game.maker} query={query} /></span>
             <strong><HighlightedText text={game.name} query={query} /></strong>
           </div>
+          {game.activeLoan && <span className="physical-game__loan-status">On loan</span>}
           {query && game.tags.some((tag) => matchesTagSearch(tag.name, query)) && (
             <span className="physical-game__match">Matching tag</span>
           )}

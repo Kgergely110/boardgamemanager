@@ -8,13 +8,15 @@ import { LibraryIcon } from "../components/LibraryIcon";
 import { OngoingGamesList } from "../components/OngoingGamesList";
 import { api, getErrorMessage } from "../lib/api";
 import { matchesGameSearch } from "../lib/gameSearch";
+import { getActiveLoans } from "../lib/loans";
 import { createLocalId } from "../lib/localId";
 import { revealAndFocus } from "../lib/navigation";
-import { Game, Player as AppPlayer, Tag } from "../types";
+import { Game, GameLoan, Player as AppPlayer, Tag } from "../types";
 
 interface GuestGameOption {
   id: string;
   name: string;
+  borrowedFrom?: string;
 }
 
 interface GuestGamePage {
@@ -67,6 +69,8 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
   const [guestQuery, setGuestQuery] = useState("");
   const [guestPage, setGuestPage] = useState(1);
   const [guestGames, setGuestGames] = useState<GuestGamePage | null>(null);
+  const [borrowedGames, setBorrowedGames] = useState<GameLoan[]>([]);
+  const [activeLentGameIds, setActiveLentGameIds] = useState<string[]>([]);
   const [guestLoading, setGuestLoading] = useState(false);
   const [guestError, setGuestError] = useState("");
   const [guestRevision, setGuestRevision] = useState(0);
@@ -105,8 +109,10 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
       api.get<{ data: Game[] }>("/games"),
       api.get<{ data: Tag[] }>("/tags"),
       api.get<{ data: AppPlayerOption[] }>("/players"),
+      getActiveLoans("BORROWED"),
+      getActiveLoans("LENT"),
     ])
-      .then(([gameResult, tagResult, playerResult]) => {
+      .then(([gameResult, tagResult, playerResult, borrowedResult, lentResult]) => {
         if (!active) return;
         if (gameResult.status === "fulfilled") setGames(gameResult.value.data.data);
         else setResourceError(getErrorMessage(gameResult.reason));
@@ -114,6 +120,11 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
         else setResourceError(getErrorMessage(tagResult.reason));
         if (playerResult.status === "fulfilled") setAppPlayers(playerResult.value.data.data);
         else setResourceError(getErrorMessage(playerResult.reason));
+        if (borrowedResult.status === "fulfilled") setBorrowedGames(borrowedResult.value);
+        else setResourceError(getErrorMessage(borrowedResult.reason));
+        if (lentResult.status === "fulfilled") {
+          setActiveLentGameIds(lentResult.value.flatMap((loan) => loan.gameId ? [loan.gameId] : []));
+        } else setResourceError(getErrorMessage(lentResult.reason));
       })
       .catch((requestError: unknown) => {
         if (active) setResourceError(getErrorMessage(requestError));
@@ -148,7 +159,11 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
     };
   }, [guestPage, guestQuery, guestRevision]);
 
-  const filteredGames = useMemo(() => games.filter((game) => {
+  const playableGames = useMemo(
+    () => games.filter((game) => !activeLentGameIds.includes(game.id)),
+    [activeLentGameIds, games],
+  );
+  const filteredGames = useMemo(() => playableGames.filter((game) => {
     if (selectedTagIds.some((tagId) => !game.tags.some((tag) => tag.id === tagId))) return false;
     if (playersAtTable) {
       const playerCount = Number(playersAtTable);
@@ -159,11 +174,11 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
       if (game.playTime === null || game.playTime > Number(maxPlayTime)) return false;
     }
     return true;
-  }), [games, maxPlayTime, playersAtTable, selectedTagIds]);
+  }), [playableGames, maxPlayTime, playersAtTable, selectedTagIds]);
 
   const matchingLibraryGames = useMemo(() => {
     const query = libraryQuery.trim();
-    return games.filter((game) => {
+    return playableGames.filter((game) => {
       if (explicitPlayersAtTable) {
         const playerCount = Number(explicitPlayersAtTable);
         if (game.minPlayers === null || game.maxPlayers === null) return false;
@@ -174,7 +189,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
       }
       return !query || matchesGameSearch(game, query);
     });
-  }, [explicitMaxPlayTime, explicitPlayersAtTable, games, libraryQuery]);
+  }, [explicitMaxPlayTime, explicitPlayersAtTable, libraryQuery, playableGames]);
   const libraryOptions = matchingLibraryGames.slice(0, 40);
   const minimumPlayers = choice?.kind === "library" ? choice.game.minPlayers ?? 1 : 1;
   const maximumPlayers = choice?.kind === "library" ? choice.game.maxPlayers : null;
@@ -340,7 +355,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
           <section className="lets-play-choice" aria-live="polite" aria-label="Selected game" ref={choiceRef}>
             <div className="lets-play-choice__mark"><LibraryIcon name={choice.kind === "guest" ? "collection" : "play"} /></div>
             <div className="lets-play-choice__details">
-              <Eyebrow>{choice.kind === "guest" ? "GUEST GAME" : "YOUR NEXT GAME"}</Eyebrow>
+              <Eyebrow>{choice.kind === "guest" ? choice.game.borrowedFrom ? "BORROWED GAME" : "GUEST GAME" : "YOUR NEXT GAME"}</Eyebrow>
               <h2>{choice.game.name}</h2>
               {choice.kind === "library" ? (
                 <>
@@ -352,7 +367,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
                   </div>
                 </>
               ) : (
-                <p>This title is not in the library collection.</p>
+                <p>{choice.game.borrowedFrom ? `Borrowed from ${choice.game.borrowedFrom}; not part of the collection.` : "This title is not in the library collection."}</p>
               )}
               <p className="lets-play-choice__ready">
                 {setupOpen ? "Add everyone at the table before starting." : "Your pick is ready."}
@@ -496,11 +511,11 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
               <div><Eyebrow>THE FULL SHELF</Eyebrow><h2>Surprise us</h2></div>
             </div>
             <p>Draw one game at random from the whole library.</p>
-            <span className="lets-play-panel__count">{resourcesLoading ? "Gathering the collection…" : `${games.length} games in the draw`}</span>
+            <span className="lets-play-panel__count">{resourcesLoading ? "Gathering the collection…" : `${playableGames.length} games in the draw`}</span>
             <Button
               className="button button--primary"
-              disabled={resourcesLoading || games.length === 0}
-              onClick={() => chooseRandom(games)}
+              disabled={resourcesLoading || playableGames.length === 0}
+              onClick={() => chooseRandom(playableGames)}
               type="button"
             >
               Pick a random game
@@ -631,6 +646,28 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
             </>
           ) : (
             <div className="lets-play-guests">
+              {borrowedGames.length > 0 && (
+                <section aria-label="Games borrowed from others" className="lets-play-borrowed">
+                  <Eyebrow>IN YOUR HANDS FOR NOW</Eyebrow>
+                  <h3>Borrowed games</h3>
+                  <div className="lets-play-options">
+                    {borrowedGames.map((loan) => (
+                      <Button
+                        className="lets-play-option"
+                        key={loan.id}
+                        onClick={() => chooseGuest({ id: loan.id, name: loan.title, borrowedFrom: loan.counterparty })}
+                        type="button"
+                      >
+                        <span className="lets-play-option__cover lets-play-option__cover--guest"><LibraryIcon name="loans" /></span>
+                        <span className="lets-play-option__details">
+                          <strong>{loan.title}</strong>
+                          <small>Borrowed from {loan.counterparty}{loan.dueAt ? ` · Due ${new Date(loan.dueAt).toLocaleDateString()}` : ""}</small>
+                        </span>
+                      </Button>
+                    ))}
+                  </div>
+                </section>
+              )}
               <form className="lets-play-search" onSubmit={(event) => { event.preventDefault(); setGuestPage(1); }}>
                 <label className="lets-play-search__field" htmlFor="guest-game-search">
                   <svg aria-hidden="true" viewBox="0 0 24 24">

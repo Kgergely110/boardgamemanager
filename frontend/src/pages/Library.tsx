@@ -7,8 +7,9 @@ import { CollectionPulse } from "../components/CollectionPulse";
 import { LibraryIcon } from "../components/LibraryIcon";
 import { api, getErrorMessage, setAuthToken } from "../lib/api";
 import { matchesGameSearch } from "../lib/gameSearch";
+import { getActiveLoans } from "../lib/loans";
 import { revealAndFocus } from "../lib/navigation";
-import { CollectionPulse as CollectionPulseData, DeletedGameMatch, Game, GameArrangementItem, Player, Shelf, Tag } from "../types";
+import { CollectionPulse as CollectionPulseData, DeletedGameMatch, Game, GameArrangementItem, GameLoan, Player, Shelf, Tag } from "../types";
 
 interface LibraryProps {
   player: Player;
@@ -73,7 +74,7 @@ export function Library({ player, onLogout }: LibraryProps) {
   const [fallingGameIds, setFallingGameIds] = useState<Set<string>>(() => new Set());
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState("");
-  const [catalogErrors, setCatalogErrors] = useState({ shelves: "", games: "", tags: "" });
+  const [catalogErrors, setCatalogErrors] = useState({ shelves: "", games: "", tags: "", loans: "" });
   const [notice, setNotice] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
@@ -145,13 +146,31 @@ export function Library({ player, onLogout }: LibraryProps) {
     let active = true;
     const timer = window.setTimeout(() => {
       setLoadingGames(true);
-      setCatalogErrors((current) => ({ ...current, games: "" }));
-      api.get<{ data: Game[] }>("/games")
-        .then(({ data }) => {
-          if (active) setGames(data.data);
-        })
-        .catch((requestError: unknown) => {
-          if (active) setCatalogErrors((current) => ({ ...current, games: getErrorMessage(requestError) }));
+      setCatalogErrors((current) => ({ ...current, games: "", loans: "" }));
+      Promise.allSettled([
+        api.get<{ data: Game[] }>("/games"),
+        getActiveLoans("LENT"),
+      ])
+        .then(([gameResult, loanResult]) => {
+          if (!active) return;
+          if (gameResult.status === "fulfilled") {
+            const activeLoans = loanResult.status === "fulfilled"
+              ? new Map(
+                  loanResult.value.flatMap((loan) => loan.gameId
+                    ? [[loan.gameId, { counterparty: loan.counterparty, dueAt: loan.dueAt }] as const]
+                    : []),
+                )
+              : new Map<string, Pick<GameLoan, "counterparty" | "dueAt">>();
+            setGames(gameResult.value.data.data.map((game) => ({
+              ...game,
+              activeLoan: activeLoans.get(game.id) ?? null,
+            })));
+          } else {
+            setCatalogErrors((current) => ({ ...current, games: getErrorMessage(gameResult.reason) }));
+          }
+          if (loanResult.status === "rejected") {
+            setCatalogErrors((current) => ({ ...current, loans: getErrorMessage(loanResult.reason) }));
+          }
         })
         .finally(() => {
           if (active) setLoadingGames(false);
@@ -641,7 +660,7 @@ export function Library({ player, onLogout }: LibraryProps) {
           <FeedbackMessage
             className="notice notice--error"
             key={resource}
-            message={`${resource === "shelves" ? "Containers" : resource === "games" ? "Games" : "Tags"}: ${message}`}
+            message={`${resource === "shelves" ? "Containers" : resource === "games" ? "Games" : resource === "loans" ? "Loan status" : "Tags"}: ${message}`}
             onDismiss={() => setCatalogErrors((current) => ({ ...current, [resource]: "" }))}
             onRetry={() => setCatalogRevision((value) => value + 1)}
           />

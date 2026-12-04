@@ -6,7 +6,7 @@ import { ThemePicker } from "./ThemePicker";
 import { Button } from "./ui";
 import { Player } from "../types";
 
-export type LibraryNavPage = "library" | "lets-play" | "logs" | "wishlist" | "wiki" | "ambience";
+export type LibraryNavPage = "library" | "lets-play" | "logs" | "wishlist" | "loans" | "wiki" | "ambience";
 
 interface LibraryRailProps {
   player: Player;
@@ -78,7 +78,7 @@ interface LibraryNavigationProps {
 interface NavigationItem {
   key: Exclude<LibraryNavPage, "library">;
   label: string;
-  icon: "play" | "chronicle" | "wishlist" | "wiki" | "ambience";
+  icon: "play" | "chronicle" | "wishlist" | "loans" | "wiki" | "ambience";
   to: string;
 }
 
@@ -86,6 +86,7 @@ const gameNightItems: NavigationItem[] = [
   { key: "lets-play", label: "Let’s play", icon: "play", to: "/lets-play" },
   { key: "logs", label: "Game logs", icon: "chronicle", to: "/logs" },
   { key: "wishlist", label: "Wishlist", icon: "wishlist", to: "/wishlist" },
+  { key: "loans", label: "Loans", icon: "loans", to: "/loans" },
 ];
 
 const referenceItems: NavigationItem[] = [

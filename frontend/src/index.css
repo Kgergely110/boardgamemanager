@@ -97,6 +97,7 @@
 }
 
 * { box-sizing: border-box; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--paper); }
 h1, h2, h3, h4 { font-family: var(--font-display); }
 button, input, select { font: inherit; }
@@ -514,6 +515,7 @@ a, a:hover { text-decoration: none; }
 .physical-game-slot.is-selected { z-index: 55; }
 .bookcase--arranging .physical-game-slot.is-selected { z-index: 60; }
 .physical-game__match { position: absolute; z-index: 2; top: 4px; left: 4px; padding: 3px 6px; border-radius: 999px; color: #342d1e; background: #ddc48e; font: 14px var(--font-ui); letter-spacing: .06em; }
+.physical-game__loan-status { position: absolute; z-index: 2; top: 4px; right: 4px; padding: 3px 6px; border: 1px solid rgba(255,255,255,.72); border-radius: 999px; color: #fff; background: #344a3c; font: 12px var(--font-ui); font-weight: 600; }
 .search-match { padding: 0 1px; color: #2a281e; background: #e8ca76; box-decoration-break: clone; }
 .sweet-alert-backdrop { position: fixed; z-index: 80; inset: 0; display: grid; place-items: center; padding: 22px; background: rgba(26,31,26,.67); }
 .sweet-alert { width: min(440px, 100%); padding: 36px 34px 28px; border: 1px solid var(--surface-border); border-radius: 22px; background: var(--surface); box-shadow: 0 8px 24px rgba(40,35,25,.14); text-align: center; }
@@ -554,6 +556,10 @@ a, a:hover { text-decoration: none; }
 .dossier-location span { color: #aa7c45; font-size: 16px; }
 .dossier-location__icon svg { display: block; width: 18px; height: 18px; }
 .dossier-location i { color: #b6a384; font-style: normal; }
+.dossier-loan-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 16px; }
+.dossier-loan-status p { margin: 0; color: #57634f; font-size: 14px; }
+.dossier-loan-status strong { color: #344a3c; }
+.dossier-loan-check { display: block; margin-top: 16px; color: #716b5e; font-size: 14px; }
 .dossier-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 18px; }
 .dossier-tags span { padding: 6px 10px; border: 1px solid rgba(0,0,0,.06); border-radius: 999px; font: 700 14px var(--font-ui); letter-spacing: .06em; text-transform: none; }
 .dossier-tag-list { min-height: 34px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
@@ -1200,11 +1206,13 @@ a, a:hover { text-decoration: none; }
 .lets-play-explicit-filters > p { margin: 0; color: var(--muted); font: italic 14px var(--font-display); }
 .lets-play-explicit-filters > p strong { color: var(--rail-accent); font: 700 14px var(--font-ui); }
 .lets-play-explicit-filters__reset { justify-self: end; padding: 0; border: 0; color: var(--muted); background: transparent; font: 14px var(--font-ui); text-decoration: none; }
-.lets-play-search { min-width: 0; display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-.lets-play-search__field { position: relative; min-width: 0; flex: 1; display: flex; align-items: center; }
-.lets-play-search__field svg { position: absolute; left: 12px; width: 17px; height: 17px; fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; pointer-events: none; }
-.lets-play-search__field input { flex: 1; padding-left: 38px; }
-.lets-play-search__count { flex: none; color: var(--muted); font: 14px var(--font-ui); }
+.lets-play-search { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-top: 14px; }
+.lets-play-search__field { min-width: 0; flex: 1; display: flex; align-items: center; gap: 9px; padding: 0 11px; border: 1px solid var(--surface-border); border-radius: 9px; background: var(--surface); }
+.lets-play-search__field:focus-within { outline: 2px solid var(--rail-accent); outline-offset: 2px; }
+.lets-play-search__field svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; pointer-events: none; }
+.lets-play-search__field input { width: 0; min-width: 0; flex: 1 1 0; padding: 8px 0; border: 0; border-radius: 0; outline: 0; background: transparent; }
+.lets-play-search__field input:focus { border-color: transparent; outline: 0; }
+.lets-play-search__count { justify-self: end; color: var(--muted); font: 14px var(--font-ui); white-space: nowrap; }
 .lets-play-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .lets-play-option { min-width: 0; min-height: 68px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--surface-border); border-radius: 12px; color: var(--ink); background: var(--surface); text-align: left; transition: border-color .16s ease, transform .16s ease, background .16s ease; }
 .lets-play-option:hover { transform: translateY(-1px); border-color: var(--rail-accent); background: var(--surface-muted); }
@@ -1218,6 +1226,9 @@ a, a:hover { text-decoration: none; }
 .lets-play-empty { margin: 14px 0 0; padding: 20px 15px; border: 1px dashed var(--surface-border); border-radius: 12px; color: var(--muted); font: italic 14px var(--font-display); text-align: center; }
 .lets-play-picker__hint { margin: 10px 0 0; color: var(--muted); font: italic 14px var(--font-display); }
 .lets-play-guests { min-width: 0; }
+.lets-play-borrowed { margin: 0 0 17px; padding: 14px; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface-muted); }
+.lets-play-borrowed > .eyebrow { color: var(--rust); }
+.lets-play-borrowed h3 { margin: 4px 0 10px; color: var(--ink); font: 400 16px var(--font-display); }
 .lets-play-guest-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .lets-play-guest-pagination > span { color: var(--muted); font: 14px var(--font-ui); }
 .lets-play-new-guest { display: grid; gap: 7px; margin-top: 17px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -1227,6 +1238,60 @@ a, a:hover { text-decoration: none; }
 .lets-play-new-guest small { color: var(--muted); font: italic 14px var(--font-display); }
 .lets-play-notice { margin-top: 17px; padding: 11px 13px; border: 1px solid var(--surface-border); border-radius: 10px; color: var(--muted); background: var(--surface); font: 14px var(--font-ui); }
 .lets-play-notice[role="status"] { color: var(--rail-selected-ink); background: var(--surface-muted); }
+
+.loans-main { padding-bottom: 32px; }
+.loans-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 43px 0 29px; border-bottom: 1px solid var(--line); }
+.loans-heading .eyebrow { color: var(--rust); }
+.loans-heading h1 { margin: 10px 0 7px; color: var(--ink); font-size: 24px; line-height: 1; font-weight: 400; letter-spacing: -.04em; }
+.loans-heading p { margin: 0; color: var(--muted); font: italic 16px/1.45 var(--font-display); }
+.loans-feedback { margin-top: 15px; }
+.loans-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, .9fr); align-items: center; gap: 13px; margin-top: 22px; padding: 14px; border: 1px solid var(--surface-border); border-radius: 14px; background: var(--surface-muted); }
+.loans-status-tabs { min-width: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.loans-status-tabs button { min-height: 38px; padding: 0 11px; border: 1px solid transparent; border-radius: 9px; color: var(--muted); background: transparent; font: 600 14px var(--font-ui); }
+.loans-status-tabs button:hover { color: var(--ink); background: var(--surface); }
+.loans-status-tabs button.is-selected { border-color: var(--surface-border); color: var(--rail-selected-ink); background: var(--surface); }
+.loans-status-tabs button:focus-visible { outline: 2px solid var(--rail-accent); outline-offset: 2px; }
+.loans-search { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) auto; gap: 7px; }
+.loans-search label { min-width: 0; }
+.loans-search input, .loans-search select, .loan-editor input, .loan-editor select, .loan-editor textarea { width: 100%; min-width: 0; min-height: 39px; padding: 8px 10px; border: 1px solid var(--surface-border); border-radius: 9px; color: var(--ink); background: var(--surface); font: 14px var(--font-ui); }
+.loans-overdue-summary { grid-column: 1 / -1; margin: 0; color: var(--negative-text); font: 600 14px var(--font-ui); }
+.loan-editor { margin-top: 18px; padding: 20px; border: 1px solid var(--surface-border); border-radius: 14px; background: var(--surface); }
+.loan-editor__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 15px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.loan-editor__heading .eyebrow { color: var(--rust); }
+.loan-editor__heading h2 { margin: 5px 0 0; color: var(--ink); font: 400 20px var(--font-display); }
+.loan-editor form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.loan-editor form > label { min-width: 0; display: grid; align-content: start; gap: 6px; color: var(--muted); font: 600 14px var(--font-ui); }
+.loan-editor .loan-editor__notes { grid-column: 1 / -1; }
+.loan-editor textarea { min-height: 70px; resize: vertical; }
+.loan-editor__optional { font-weight: 400; }
+.loan-editor__actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; padding-top: 3px; }
+.loan-list { display: grid; gap: 11px; margin-top: 15px; }
+.loan-card { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: start; gap: 18px; padding: 17px; border: 1px solid var(--surface-border); border-left: 3px solid var(--rail-accent); border-radius: 13px; background: var(--surface); }
+.loan-card--overdue { border-left-color: var(--negative-text); }
+.loan-card__main { min-width: 0; }
+.loan-card__identity { min-width: 0; display: flex; align-items: flex-start; gap: 11px; }
+.loan-card__identity > svg { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--rail-accent); }
+.loan-card__identity > div { min-width: 0; }
+.loan-card__identity .eyebrow { color: var(--muted); overflow-wrap: anywhere; }
+.loan-card__identity h2 { margin: 5px 0 0; color: var(--ink); font: 400 20px/1.2 var(--font-display); overflow-wrap: anywhere; }
+.loan-card__dates, .loan-card__notes, .loan-card__overdue { margin: 9px 0 0 31px; color: var(--muted); font: 14px/1.45 var(--font-ui); overflow-wrap: anywhere; }
+.loan-card__overdue { color: var(--negative-text); font-weight: 600; }
+.loan-card__actions { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.loan-card__status { min-height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 4px; color: var(--rail-selected-ink); background: transparent; font: 700 12px var(--font-ui); letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
+.loan-card__status-mark { width: 9px; height: 9px; flex: none; border: 1px solid currentColor; border-radius: 50%; background: currentColor; box-shadow: inset 0 0 0 2px var(--surface); }
+.loan-card__status.is-lent { color: #806442; }
+.loan-card__status.is-lent .loan-card__status-mark { width: 8px; height: 8px; border: 0; border-radius: 1px; background: currentColor; box-shadow: none; transform: rotate(45deg); }
+.loan-card__status.is-returned { color: var(--muted); }
+.loan-card__status.is-returned .loan-card__status-mark { background: transparent; box-shadow: none; }
+.loan-card__actions .button { min-height: 36px; padding: 0 9px; font-size: 14px; }
+.loan-card__delete { color: var(--negative-text); }
+.loan-card__confirm { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; color: var(--negative-text); font: 600 14px var(--font-ui); }
+.loans-empty { display: grid; justify-items: center; gap: 8px; margin-top: 22px; padding: 32px 20px; border: 1px dashed var(--surface-border); border-radius: 14px; color: var(--muted); background: var(--surface-muted); text-align: center; }
+.loans-empty__icon { width: 28px; height: 28px; color: var(--rail-accent); }
+.loans-empty h2 { margin: 2px 0 0; color: var(--ink); font: 400 20px var(--font-display); }
+.loans-empty p { max-width: 520px; margin: 0; font: 14px/1.5 var(--font-ui); }
+.loans-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 17px; }
+.loans-pagination span { color: var(--muted); font: 14px var(--font-ui); }
 
 @media (max-width: 1120px) {
   .shelf-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1258,6 +1323,13 @@ a, a:hover { text-decoration: none; }
   .shelf-nav__item { min-width: max-content; }
   .rail-add { min-height: 36px; align-self: flex-start; flex: none; margin: 0 0 2px; padding: 0 9px; font-size: 14px; }
   .library-main { padding: 0 22px; }
+  .loans-heading { align-items: flex-start; flex-direction: column; padding: 32px 0 24px; }
+  .loans-heading > .button { width: 100%; justify-content: center; }
+  .loans-tools { grid-template-columns: 1fr; }
+  .loans-search { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) auto; }
+  .loan-card { grid-template-columns: 1fr; gap: 12px; }
+  .loan-card__actions { justify-content: flex-start; }
+  .loan-card__confirm { justify-content: flex-start; }
   .library-heading { align-items: flex-start; flex-direction: column; padding: 32px 0 24px; }
   .heading-actions { align-self: stretch; }
   .ambience-heading { align-items: flex-start; flex-direction: column; padding: 32px 0 24px; }
@@ -1306,6 +1378,26 @@ a, a:hover { text-decoration: none; }
 }
 @media (max-width: 560px) {
   :root { font-size: 15px; }
+  .loans-heading h1 { font-size: 22px; }
+  .loans-tools { padding: 10px; }
+  .loans-status-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .loans-status-tabs button { padding: 4px; line-height: 1.25; }
+  .loans-search { grid-template-columns: 1fr; }
+  .loan-editor { padding: 15px 12px; }
+  .loan-editor form { grid-template-columns: 1fr; }
+  .loan-editor .loan-editor__notes, .loan-editor__actions { grid-column: auto; }
+  .loan-editor__actions { justify-content: stretch; }
+  .loan-editor__actions .button { flex: 1; }
+  .loan-card { padding: 13px 11px; }
+  .loan-card__identity { gap: 8px; }
+  .loan-card__identity h2 { font-size: 18px; }
+  .loan-card__dates, .loan-card__notes, .loan-card__overdue { margin-left: 28px; }
+  .loan-card__actions { align-items: stretch; }
+  .loan-card__actions > .button { flex: 1 1 42%; }
+  .loan-card__confirm { align-items: stretch; }
+  .loan-card__confirm > span { flex-basis: 100%; }
+  .loans-pagination { justify-content: center; }
+  .loans-pagination span { flex-basis: 100%; order: -1; text-align: center; }
   .library-topbar { min-width: 0; gap: 8px; }
   .breadcrumbs { min-width: 0; flex: 1; gap: 6px; overflow: hidden; font-size: 13px; white-space: nowrap; }
   .breadcrumbs span, .breadcrumbs b { display: none; }
@@ -1453,7 +1545,8 @@ a, a:hover { text-decoration: none; }
   .lets-play-session-setup__footer { align-items: stretch; flex-direction: column; }
   .lets-play-session-setup__footer > button { width: 100%; justify-content: center; }
   .lets-play-picker__tabs button { flex: 1; justify-content: center; padding: 0 7px; font-size: 14px; }
-  .lets-play-search { align-items: stretch; flex-direction: column; gap: 5px; }
+  .lets-play-search { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .lets-play-search__count { justify-self: end; }
   .lets-play-new-guest > div { align-items: stretch; flex-direction: column; }
   .lets-play-new-guest .button { min-height: 38px; }
   .ongoing-game-clock { min-height: 260px; padding: 18px 12px; }
