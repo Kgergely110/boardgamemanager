@@ -55,7 +55,7 @@ export function Library({ player, onLogout }: LibraryProps) {
   const [editingShelf, setEditingShelf] = useState<Shelf | null>(null);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
   const [gameFormShelfId, setGameFormShelfId] = useState("");
-  const [gameFormShelfNumber, setGameFormShelfNumber] = useState(1);
+  const [gameFormShelfNumber, setGameFormShelfNumber] = useState("1");
   const [gameOrientation, setGameOrientation] = useState<Game["orientation"]>("vertical");
   const [gameStackedOnId, setGameStackedOnId] = useState("");
   const [catalogRevision, setCatalogRevision] = useState(0);
@@ -287,16 +287,28 @@ export function Library({ player, onLogout }: LibraryProps) {
     const imageEntry = form.get("imageFile");
     const imageFile = imageEntry instanceof File && imageEntry.size > 0 ? imageEntry : null;
     const imageUrl = String(form.get("imageUrl") ?? "").trim();
+    const shelfId = String(form.get("shelfId") ?? "");
+    const shelfNumberValue = String(form.get("shelfNumber") ?? "");
+    const shelf = shelves.find((item) => item.id === shelfId);
     if (imageFile && imageUrl) {
       setError("Choose either an image file or an image URL, not both.");
+      return;
+    }
+    if (!shelf) {
+      setError("Choose a container for this game.");
+      return;
+    }
+    const shelfNumber = Number(shelfNumberValue);
+    if (!/^\d+$/.test(shelfNumberValue) || !Number.isInteger(shelfNumber) || shelfNumber < 1 || shelfNumber > shelf.shelfCount) {
+      setError(`Level must be a whole number from 1 to ${shelf.shelfCount} for this container.`);
       return;
     }
 
     const body: PendingGameCreation["body"] = {
       name: String(form.get("name") ?? ""),
       maker: String(form.get("maker") ?? ""),
-      shelfId: String(form.get("shelfId") ?? ""),
-      shelfNumber: Number(form.get("shelfNumber")),
+      shelfId,
+      shelfNumber,
       orientation: gameOrientation,
       stackedOnId: gameOrientation === "stacked" ? gameStackedOnId || null : null,
       releaseYear: optionalNumber(String(form.get("releaseYear") ?? "")),
@@ -456,7 +468,7 @@ export function Library({ player, onLogout }: LibraryProps) {
   function openNewGame() {
     setEditingGame(null);
     setGameFormShelfId(selectedShelfId === "all" ? shelves[0]?.id ?? "" : selectedShelfId);
-    setGameFormShelfNumber(1);
+    setGameFormShelfNumber("1");
     setGameOrientation("vertical");
     setGameStackedOnId("");
     setGameFormOpen(true);
@@ -466,7 +478,7 @@ export function Library({ player, onLogout }: LibraryProps) {
   function openEditGame(game: Game) {
     setEditingGame(game);
     setGameFormShelfId(game.shelfId);
-    setGameFormShelfNumber(game.shelfNumber);
+    setGameFormShelfNumber(String(game.shelfNumber));
     setGameOrientation(game.orientation);
     setGameStackedOnId(game.stackedOnId ?? "");
     setGameFormOpen(true);
@@ -482,7 +494,7 @@ export function Library({ player, onLogout }: LibraryProps) {
     (game) =>
       game.id !== editingGame?.id &&
       game.shelfId === gameFormShelfId &&
-      game.shelfNumber === gameFormShelfNumber &&
+      game.shelfNumber === Number(gameFormShelfNumber) &&
       game.stackedOnId === null,
   );
   const matchingGameCount = visibleGames.filter((game) =>
@@ -718,6 +730,7 @@ export function Library({ player, onLogout }: LibraryProps) {
                   name="shelfId"
                   onChange={(event) => {
                     setGameFormShelfId(event.target.value);
+                    setGameFormShelfNumber("1");
                     setGameStackedOnId("");
                   }}
                   required
@@ -726,18 +739,26 @@ export function Library({ player, onLogout }: LibraryProps) {
                   {shelves.map((shelf) => <option key={shelf.id} value={shelf.id}>{shelf.name}</option>)}
                 </select>
               </label>
-              <label><span className="field-label">Level</span><input
-                name="shelfNumber"
-                type="number"
-                min="1"
-                max={shelves.find((shelf) => shelf.id === gameFormShelfId)?.shelfCount ?? 100}
-                onChange={(event) => {
-                  setGameFormShelfNumber(Number(event.target.value));
-                  setGameStackedOnId("");
-                }}
-                value={gameFormShelfNumber}
-                required
-              /></label>
+              <label>
+                <span className="field-label">Level</span>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  maxLength={3}
+                  name="shelfNumber"
+                  onChange={(event) => {
+                    setGameFormShelfNumber(event.target.value.replace(/\D/g, "").slice(0, 3));
+                    setGameStackedOnId("");
+                    setError("");
+                  }}
+                  pattern="[0-9]+"
+                  required
+                  value={gameFormShelfNumber}
+                />
+                <span className="field-note">
+                  Enter a level from 1 to {shelves.find((shelf) => shelf.id === gameFormShelfId)?.shelfCount ?? 100}.
+                </span>
+              </label>
               <label>Stored orientation
                 <select
                   name="orientation"
