@@ -1,4 +1,4 @@
-import { Button, Eyebrow, FeedbackMessage } from "../components/ui";
+import { Button, Eyebrow, FeedbackMessage, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
 import { FormEvent, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -11,7 +11,16 @@ import { api, getErrorMessage } from "../lib/api";
 import { getActiveLoans } from "../lib/loans";
 import { createLocalId } from "../lib/localId";
 import { rankByScore } from "../lib/scoreRanking";
-import { Game, GameLoan, PlayLog, PlayLogStatistics, Player as AppPlayer, Tag } from "../types";
+import {
+  Game,
+  GameLoan,
+  PlayLog,
+  PlayLogStatistics,
+  Player as AppPlayer,
+  ScoreBreakdown,
+  ScoreSheet,
+  Tag,
+} from "../types";
 
 interface PlayLogPageResponse {
   data: PlayLog[];
@@ -65,6 +74,8 @@ interface ParticipantDraft {
   name: string;
   placement: string;
   score: string;
+  scoreValues: Record<string, string>;
+  bonus: string;
 }
 
 interface LogDraft {
@@ -95,7 +106,50 @@ function localDateTime(value = new Date()): string {
 }
 
 function emptyParticipant(): ParticipantDraft {
-  return { key: createLocalId(), kind: "guest", playerId: "", name: "", placement: "", score: "" };
+  return {
+    key: createLocalId(),
+    kind: "guest",
+    playerId: "",
+    name: "",
+    placement: "",
+    score: "",
+    scoreValues: {},
+    bonus: "",
+  };
+}
+
+function scoreNumber(value: string): number | null {
+  return value.trim() ? Number(value) : null;
+}
+
+function scoreBreakdownDraft(breakdown: ScoreBreakdown | null): Pick<ParticipantDraft, "scoreValues" | "bonus"> {
+  return {
+    scoreValues: Object.fromEntries(
+      Object.entries(breakdown?.values ?? {}).map(([id, value]) => [id, value?.toString() ?? ""]),
+    ),
+    bonus: breakdown?.bonus?.toString() ?? "",
+  };
+}
+
+function calculatedScore(participant: ParticipantDraft, sheet: ScoreSheet): string {
+  const enteredValues = sheet.columns.map((column) => participant.scoreValues[column.id] ?? "");
+  const hasBonus = sheet.bonusLabel !== null && participant.bonus.trim() !== "";
+  if (!enteredValues.some((value) => value.trim()) && !hasBonus) return "";
+  const total = sheet.columns.reduce(
+    (sum, column) => sum + (scoreNumber(participant.scoreValues[column.id] ?? "") ?? 0) * column.weight,
+    scoreNumber(participant.bonus) ?? 0,
+  );
+  return Number.isSafeInteger(total) ? String(total) : "";
+}
+
+function breakdownPayload(participant: ParticipantDraft, sheet: ScoreSheet): ScoreBreakdown {
+  return {
+    values: Object.fromEntries(sheet.columns.map((column) => [
+      column.id,
+      scoreNumber(participant.scoreValues[column.id] ?? ""),
+    ])),
+    bonus: sheet.bonusLabel ? scoreNumber(participant.bonus) : null,
+  };
 }
 
 function emptyLogDraft(gameId = ""): LogDraft {
@@ -144,6 +198,8 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingLog, setEditingLog] = useState<PlayLog | null>(null);
   const [draft, setDraft] = useState<LogDraft>(() => emptyLogDraft(initialGameId));
+  const [activeScoreSheet, setActiveScoreSheet] = useState<ScoreSheet | null>(null);
+  const [scoreSheetLoading, setScoreSheetLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PlayLog | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -176,6 +232,35 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
       });
     return () => { active = false; };
   }, [resourcesRevision]);
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    if (draft.gameType !== "library" || !draft.gameId) {
+      setActiveScoreSheet(null);
+      setScoreSheetLoading(false);
+      return;
+    }
+    if (editingLog && editingLog.gameId === draft.gameId) {
+      setActiveScoreSheet(editingLog.scoreSheetSnapshot);
+      setScoreSheetLoading(false);
+      return;
+    }
+
+    let active = true;
+    setActiveScoreSheet(null);
+    setScoreSheetLoading(true);
+    api.get<{ data: ScoreSheet | null }>(`/games/${draft.gameId}/score-sheet`)
+      .then(({ data }) => {
+        if (active) setActiveScoreSheet(data.data);
+      })
+      .catch((requestError: unknown) => {
+        if (active) setError(getErrorMessage(requestError));
+      })
+      .finally(() => {
+        if (active) setScoreSheetLoading(false);
+      });
+    return () => { active = false; };
+  }, [draft.gameId, draft.gameType, editorOpen, editingLog]);
 
   useEffect(() => {
     let active = true;
@@ -244,8 +329,10 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
         name: participant.playerId ? "" : participant.displayName,
         placement: participant.placement?.toString() ?? "",
         score: participant.score?.toString() ?? "",
+        ...scoreBreakdownDraft(participant.scoreBreakdown),
       })),
     });
+    setActiveScoreSheet(log.scoreSheetSnapshot);
     setEditorOpen(true);
     setError("");
     setNotice("");
@@ -253,12 +340,20 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
 
   function updateParticipant(key: string, changes: Partial<ParticipantDraft>) {
     setDraft((current) => {
-      const participants = current.participants.map((participant) =>
+      let participants = current.participants.map((participant) =>
         participant.key === key ? { ...participant, ...changes } : participant,
       );
+      if (activeScoreSheet && ("scoreValues" in changes || "bonus" in changes)) {
+        participants = participants.map((participant) => ({
+          ...participant,
+          score: calculatedScore(participant, activeScoreSheet),
+        }));
+      }
       return {
         ...current,
-        participants: "score" in changes ? rankByScore(participants) : participants,
+        participants: "score" in changes || "scoreValues" in changes || "bonus" in changes
+          ? rankByScore(participants)
+          : participants,
       };
     });
   }
@@ -287,8 +382,12 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
         ...(participant.kind === "account"
           ? { playerId: participant.playerId }
           : { name: participant.name.trim() }),
-        placement: participant.placement ? Number(participant.placement) : null,
-        score: participant.score ? Number(participant.score) : null,
+        ...(activeScoreSheet
+          ? { scoreBreakdown: breakdownPayload(participant, activeScoreSheet) }
+          : {
+              placement: participant.placement ? Number(participant.placement) : null,
+              score: participant.score ? Number(participant.score) : null,
+            }),
       })),
     };
     try {
@@ -619,7 +718,17 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
               {draft.gameType === "library" ? (
                 <label className="play-log-editor__wide">
                   <span className="field-label">Library game</span>
-                  <select required value={draft.gameId} onChange={(event) => setDraft((value) => ({ ...value, gameId: event.target.value }))}>
+                  <select required value={draft.gameId} onChange={(event) => setDraft((value) => ({
+                    ...value,
+                    gameId: event.target.value,
+                    participants: value.participants.map((participant) => ({
+                      ...participant,
+                      score: "",
+                      placement: "",
+                      scoreValues: {},
+                      bonus: "",
+                    })),
+                  }))}>
                     <option value="">Choose a game</option>
                     {games.map((game) => <option key={game.id} value={game.id}>{game.name}</option>)}
                   </select>
@@ -665,8 +774,16 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
                 </Button>
               </div>
               <p className="play-log-editor__hint">
-                Places update automatically by score, with the highest total first and ties sharing a place. You can still change places manually for games that score differently.
+                {activeScoreSheet
+                  ? "Enter the points earned in each category. Totals and places are calculated automatically, with ties sharing a place."
+                  : "Places update automatically by score, with the highest total first and ties sharing a place. You can still change places manually for games that score differently."}
               </p>
+              {scoreSheetLoading && <p className="play-log-editor__hint" role="status">Loading this game’s score sheet…</p>}
+              {activeScoreSheet && (
+                <p className="play-log-editor__hint">
+                  Total = each category × its weight{activeScoreSheet.bonusLabel ? `, plus ${activeScoreSheet.bonusLabel.toLocaleLowerCase()}` : ""}.
+                </p>
+              )}
               {draft.participants.map((participant, index) => (
                 <fieldset className="play-log-participant-editor" key={participant.key}>
                   <legend>Player {index + 1}</legend>
@@ -710,14 +827,65 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
                       <input maxLength={100} required value={participant.name} onChange={(event) => updateParticipant(participant.key, { name: event.target.value })} />
                     </label>
                   )}
-                  <label>
-                    Place
-                    <input min="1" max="1000" type="number" placeholder="Unranked" value={participant.placement} onChange={(event) => updateParticipant(participant.key, { placement: event.target.value })} />
-                  </label>
-                  <ScoreAccumulator
-                    onChange={(score) => updateParticipant(participant.key, { score })}
-                    value={participant.score}
-                  />
+                  {activeScoreSheet ? (
+                    <>
+                      <fieldset className="score-sheet-entry">
+                        <legend>Score categories</legend>
+                        <div className="score-sheet-entry__fields">
+                          {activeScoreSheet.columns.map((column) => (
+                            <label key={column.id}>
+                              <span className="field-label">
+                                {column.emoji ? `${column.emoji} ` : ""}{column.name}
+                                <small>× {column.weight}</small>
+                              </span>
+                              <input
+                                aria-label={`${column.name} points for ${participant.name || players.find((appPlayer) => appPlayer.id === participant.playerId)?.fullName || `player ${index + 1}`}`}
+                                max={1_000_000_000}
+                                min={-1_000_000_000}
+                                onChange={(event) => updateParticipant(participant.key, {
+                                  scoreValues: { ...participant.scoreValues, [column.id]: event.target.value },
+                                })}
+                                step={1}
+                                type="number"
+                                value={participant.scoreValues[column.id] ?? ""}
+                              />
+                            </label>
+                          ))}
+                          {activeScoreSheet.bonusLabel && (
+                            <label>
+                              <span className="field-label">{activeScoreSheet.bonusLabel}</span>
+                              <input
+                                aria-label={`${activeScoreSheet.bonusLabel} points for ${participant.name || players.find((appPlayer) => appPlayer.id === participant.playerId)?.fullName || `player ${index + 1}`}`}
+                                max={1_000_000_000}
+                                min={-1_000_000_000}
+                                onChange={(event) => updateParticipant(participant.key, { bonus: event.target.value })}
+                                step={1}
+                                type="number"
+                                value={participant.bonus}
+                              />
+                            </label>
+                          )}
+                        </div>
+                        <output aria-live="polite" className="score-sheet-entry__total">
+                          Total: {participant.score ? `${Number(participant.score).toLocaleString()} points` : "—"}
+                        </output>
+                      </fieldset>
+                      <span className="score-sheet-entry__place">
+                        {participant.placement ? `Place ${participant.placement}` : "Place set from total"}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <label>
+                        Place
+                        <input min="1" max="1000" type="number" placeholder="Unranked" value={participant.placement} onChange={(event) => updateParticipant(participant.key, { placement: event.target.value })} />
+                      </label>
+                      <ScoreAccumulator
+                        onChange={(score) => updateParticipant(participant.key, { score })}
+                        value={participant.score}
+                      />
+                    </>
+                  )}
                   <Button
                     aria-label={`Remove player ${index + 1}`}
                     className="play-log-participant-editor__remove"
@@ -735,14 +903,14 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
             </div>
             <label className="play-log-editor__notes">
               Session notes
-              <textarea maxLength={5000} rows={3} value={draft.notes} onChange={(event) => setDraft((value) => ({ ...value, notes: event.target.value }))} />
+              <Textarea className="min-h-[78px] text-sm leading-relaxed" maxLength={5000} rows={3} value={draft.notes} onChange={(event) => setDraft((value) => ({ ...value, notes: event.target.value }))} />
             </label>
             {error && (
               <FeedbackMessage className="form-error" message={error} onDismiss={() => setError("")} />
             )}
             <div className="play-log-editor__footer">
               <Button className="button button--quiet" disabled={saving} onClick={() => setEditorOpen(false)} type="button">Cancel</Button>
-              <Button className="button button--primary" disabled={saving} type="submit">{saving ? "Saving…" : editingLog ? "Save changes" : "Record session"}</Button>
+              <Button className="button button--primary" disabled={saving || scoreSheetLoading} type="submit">{saving ? "Saving…" : editingLog ? "Save changes" : "Record session"}</Button>
             </div>
           </form>
         </div>

@@ -1,4 +1,4 @@
-import { Button, Eyebrow, FeedbackMessage } from "../components/ui";
+import { Button, Eyebrow, FeedbackMessage, Input } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -639,8 +639,9 @@ export function Library({ player, onLogout }: LibraryProps) {
               <circle cx="10.5" cy="10.5" r="6.5" />
               <path d="m15.5 15.5 5 5" />
             </svg>
-            <input
+            <Input
               aria-label="Search games or publishers"
+              className="min-h-0 h-[39px] rounded-none border-0 bg-transparent px-0 py-2 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
               list="game-tag-search-suggestions"
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Find a game, publisher, or #tag..."
@@ -771,7 +772,16 @@ export function Library({ player, onLogout }: LibraryProps) {
               <label>Maximum players<input name="maxPlayers" type="number" min="1" defaultValue={editingGame?.maxPlayers ?? ""} /></label>
               <label>Play time (minutes)<input name="playTime" type="number" min="1" defaultValue={editingGame?.playTime ?? ""} /></label>
               <label>Age recommendation<input name="ageLimit" type="number" min="0" defaultValue={editingGame?.ageLimit ?? ""} /></label>
-              <label>Image URL<input name="imageUrl" type="url" defaultValue={editingGame?.imageUrl ?? ""} placeholder="https://…" /></label>
+              <label>
+                Image URL
+                <Input
+                  inputMode="url"
+                  name="imageUrl"
+                  defaultValue={editingGame?.imageUrl ?? ""}
+                  placeholder="https://… or /uploads/…"
+                  type="text"
+                />
+              </label>
               <label>Or upload a cover<input name="imageFile" type="file" accept="image/jpeg,image/png,image/webp" /></label>
             </div>
             <p className="upload-note">JPEG, PNG, or WebP · maximum 8 MB. Choose a URL or upload a file.</p>

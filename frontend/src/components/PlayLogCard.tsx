@@ -118,6 +118,49 @@ export function PlayLogCard({ log, showGame = true, onEdit, onDelete }: PlayLogC
             </List>
           </div>
         )}
+        {log.scoreSheetSnapshot && (
+          <div
+            aria-label={`Score breakdown for ${gameName}`}
+            className="play-log-score-breakdown"
+            role="region"
+            tabIndex={0}
+          >
+            <table>
+              <caption>Score breakdown</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Player</th>
+                  {log.scoreSheetSnapshot.columns.map((column) => (
+                    <th key={column.id} scope="col">
+                      {column.emoji ? `${column.emoji} ` : ""}{column.name}
+                      {column.weight !== 1 && <small> × {column.weight}</small>}
+                    </th>
+                  ))}
+                  {log.scoreSheetSnapshot.bonusLabel && (
+                    <th scope="col">{log.scoreSheetSnapshot.bonusLabel}</th>
+                  )}
+                  <th scope="col">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orderedParticipants.map((participant) => (
+                  <tr key={participant.id}>
+                    <th scope="row">{participant.displayName}</th>
+                    {log.scoreSheetSnapshot!.columns.map((column) => (
+                      <td key={column.id}>
+                        {participant.scoreBreakdown?.values[column.id]?.toLocaleString() ?? "—"}
+                      </td>
+                    ))}
+                    {log.scoreSheetSnapshot!.bonusLabel && (
+                      <td>{participant.scoreBreakdown?.bonus?.toLocaleString() ?? "—"}</td>
+                    )}
+                    <td><strong>{participant.score?.toLocaleString() ?? "—"}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
       {log.notes && <p className="play-log-card__notes">{log.notes}</p>}
     </Panel>

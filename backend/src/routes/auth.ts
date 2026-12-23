@@ -56,6 +56,7 @@ router.post("/setup", async (req: Request, res: Response) => {
             id: true,
             username: true,
             fullName: true,
+            avatar: true,
             isAdmin: true,
           },
         });
@@ -106,6 +107,7 @@ router.post("/login", async (req: Request, res: Response) => {
       id: true,
       username: true,
       fullName: true,
+      avatar: true,
       password: true,
       isAdmin: true,
     },
@@ -138,6 +140,7 @@ router.get("/me", authenticateToken, async (req: Request, res: Response) => {
       id: true,
       username: true,
       fullName: true,
+      avatar: true,
       isAdmin: true,
     },
   });

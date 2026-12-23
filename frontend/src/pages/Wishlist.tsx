@@ -1,9 +1,10 @@
-import { Button, ConfirmationDialog, Eyebrow, FeedbackMessage } from "../components/ui";
+import { Button, ConfirmationDialog, Eyebrow, FeedbackMessage, Input, Select, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
 import { Bookmark, Flame, Heart, Sparkles } from "lucide-react";
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { LibraryIcon } from "../components/LibraryIcon";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
 import { api, getErrorMessage } from "../lib/api";
 import { Game, Player, Shelf, Tag, WishlistItem, WishlistPriority, WishlistStatus } from "../types";
 
@@ -504,25 +505,25 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
         <section className="wishlist-filters" aria-label="Filter wishlist">
           <label className="wishlist-field wishlist-search">
             <span>Search title, maker or #tag</span>
-            <input value={filters.q} onChange={(event) => changeFilter("q", event.target.value)} placeholder="Try “campaign” or #family" />
+            <Input value={filters.q} onChange={(event) => changeFilter("q", event.target.value)} placeholder="Try “campaign” or #family" />
           </label>
           <label className="wishlist-field">
             <span>List</span>
-            <select value={filters.status} onChange={(event) => changeFilter("status", event.target.value)}>
+            <Select value={filters.status} onChange={(event) => changeFilter("status", event.target.value)}>
               <option value="ACTIVE">Active wishlist</option>
               <option value="CONSIDERING">Considering</option>
               <option value="WANTED">Wanted</option>
               <option value="ORDERED">Ordered</option>
               <option value="ACQUIRED">In the collection</option>
               <option value="ARCHIVED">Archived</option>
-            </select>
+            </Select>
           </label>
           <label className="wishlist-field">
             <span>Tag</span>
-            <select value={filters.tagId} onChange={(event) => changeFilter("tagId", event.target.value)}>
+            <Select value={filters.tagId} onChange={(event) => changeFilter("tagId", event.target.value)}>
               <option value="">All tags</option>
               {tags.map((tag) => <option key={tag.id} value={tag.id}>#{tag.name}</option>)}
-            </select>
+            </Select>
           </label>
           <label className="wishlist-field">
             <span>Players</span>
@@ -542,21 +543,21 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
           </label>
           <label className="wishlist-field">
             <span>Priority</span>
-            <select value={filters.priority} onChange={(event) => changeFilter("priority", event.target.value)}>
+            <Select value={filters.priority} onChange={(event) => changeFilter("priority", event.target.value)}>
               <option value="">All priorities</option>
               <option value="HIGH">High</option>
               <option value="NORMAL">Medium</option>
               <option value="LOW">Low</option>
-            </select>
+            </Select>
           </label>
           <label className="wishlist-field">
             <span>Order by</span>
-            <select value={filters.sort} onChange={(event) => changeFilter("sort", event.target.value)}>
+            <Select value={filters.sort} onChange={(event) => changeFilter("sort", event.target.value)}>
               <option value="priority">Priority</option>
               <option value="recent">Recently added</option>
               <option value="title">Title</option>
               <option value="interest">Shared interest</option>
-            </select>
+            </Select>
           </label>
         </section>
 
@@ -684,24 +685,36 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
       </main>
 
       {draft && (
-        <div className="wishlist-modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !saving) { setDraft(null); setEditingItem(null); }
+        <Dialog open onOpenChange={(open) => {
+          if (!open && !saving) { setDraft(null); setEditingItem(null); }
         }}>
-          <form className="wishlist-editor" role="dialog" aria-modal="true" onSubmit={(event) => void saveItem(event)} aria-labelledby="wishlist-editor-title">
+          <DialogContent
+            asChild
+            className="wishlist-editor max-w-[850px]"
+            onEscapeKeyDown={(event) => {
+              if (saving) event.preventDefault();
+            }}
+            onInteractOutside={(event) => {
+              if (saving) event.preventDefault();
+            }}
+          >
+          <form className="wishlist-editor" onSubmit={(event) => void saveItem(event)}>
             <div className="wishlist-editor__heading">
               <div>
                 <Eyebrow>{editingItem ? "UPDATE THE LIST" : "A NEW POSSIBILITY"}</Eyebrow>
-                <h2 id="wishlist-editor-title">{editingItem ? "Edit wishlist game" : "Add a game to the wishlist"}</h2>
-                <p>An asterisk marks required fields; all other details are optional. Everyone can see this shared list.</p>
+                <DialogTitle>{editingItem ? "Edit wishlist game" : "Add a game to the wishlist"}</DialogTitle>
+                <DialogDescription>An asterisk marks required fields; all other details are optional. Everyone can see this shared list.</DialogDescription>
               </div>
-              <Button className="wishlist-close" type="button" aria-label="Close form" disabled={saving} onClick={() => { setDraft(null); setEditingItem(null); }}>×</Button>
+              <DialogClose asChild>
+                <Button aria-label="Close form" className="text-[var(--muted)] hover:text-[var(--ink)]" disabled={saving} size="icon" type="button" variant="ghost">×</Button>
+              </DialogClose>
             </div>
             <div className="wishlist-editor__fields">
               <label className="wishlist-field"><span className="field-label">Game title</span><input required maxLength={120} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} /></label>
               <label className="wishlist-field"><span>Maker</span><input maxLength={120} value={draft.maker} onChange={(event) => updateDraft("maker", event.target.value)} /></label>
               <label className="wishlist-field"><span>Release year</span><input type="number" min="1800" max="2200" value={draft.releaseYear} onChange={(event) => updateDraft("releaseYear", event.target.value)} /></label>
-              <label className="wishlist-field"><span>Status</span><select disabled={editingItem?.status === "ACQUIRED"} value={draft.status} onChange={(event) => updateDraft("status", event.target.value)}>{editingItem?.status === "ACQUIRED" && <option value="ACQUIRED">In the collection</option>}<option value="CONSIDERING">Considering</option><option value="WANTED">Wanted</option><option value="ORDERED">Ordered</option>{editingItem?.status === "ARCHIVED" && <option value="ARCHIVED">Archived</option>}</select></label>
-              <label className="wishlist-field"><span>Priority</span><select value={draft.priority} onChange={(event) => updateDraft("priority", event.target.value)}><option value="HIGH">High</option><option value="NORMAL">Medium</option><option value="LOW">Low</option></select></label>
+              <label className="wishlist-field"><span>Status</span><Select disabled={editingItem?.status === "ACQUIRED"} value={draft.status} onChange={(event) => updateDraft("status", event.target.value)}>{editingItem?.status === "ACQUIRED" && <option value="ACQUIRED">In the collection</option>}<option value="CONSIDERING">Considering</option><option value="WANTED">Wanted</option><option value="ORDERED">Ordered</option>{editingItem?.status === "ARCHIVED" && <option value="ARCHIVED">Archived</option>}</Select></label>
+              <label className="wishlist-field"><span>Priority</span><Select value={draft.priority} onChange={(event) => updateDraft("priority", event.target.value)}><option value="HIGH">High</option><option value="NORMAL">Medium</option><option value="LOW">Low</option></Select></label>
               <label className="wishlist-field"><span>Minimum players</span><input type="number" min="1" max="100" value={draft.minPlayers} onChange={(event) => updateDraft("minPlayers", event.target.value)} /></label>
               <label className="wishlist-field"><span>Maximum players</span><input type="number" min="1" max="100" value={draft.maxPlayers} onChange={(event) => updateDraft("maxPlayers", event.target.value)} /></label>
               <label className="wishlist-field"><span>Age limit</span><input type="number" min="0" max="100" value={draft.ageLimit} onChange={(event) => updateDraft("ageLimit", event.target.value)} /></label>
@@ -715,11 +728,11 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
                   : value.slice(0, cursor).replace(/[^0-9.]/g, "").length;
                 updateDraft("estimatedPrice", formatted);
               }} /></label>
-              <label className="wishlist-field"><span>Currency</span><select value={draft.currency} onChange={(event) => updateDraft("currency", event.target.value)}><option value="HUF">HUF</option><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="CAD">CAD</option><option value="AUD">AUD</option></select></label>
+              <label className="wishlist-field"><span>Currency</span><Select value={draft.currency} onChange={(event) => updateDraft("currency", event.target.value)}><option value="HUF">HUF</option><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="CAD">CAD</option><option value="AUD">AUD</option></Select></label>
               <label className="wishlist-field"><span>Image URL</span><input type="url" maxLength={2048} value={draft.imageUrl} onChange={(event) => updateDraft("imageUrl", event.target.value)} /></label>
               <label className="wishlist-field"><span>Shop or reference URL</span><input type="url" maxLength={2048} value={draft.sourceUrl} onChange={(event) => updateDraft("sourceUrl", event.target.value)} /></label>
-              <label className="wishlist-field wishlist-field--wide"><span>Short description</span><textarea maxLength={2000} value={draft.description} onChange={(event) => updateDraft("description", event.target.value)} /></label>
-              <label className="wishlist-field wishlist-field--wide"><span>Household notes</span><textarea maxLength={4000} value={draft.notes} onChange={(event) => updateDraft("notes", event.target.value)} /></label>
+              <label className="wishlist-field wishlist-field--wide"><span>Short description</span><Textarea className="min-h-[70px]" maxLength={2000} value={draft.description} onChange={(event) => updateDraft("description", event.target.value)} /></label>
+              <label className="wishlist-field wishlist-field--wide"><span>Household notes</span><Textarea className="min-h-[70px]" maxLength={4000} value={draft.notes} onChange={(event) => updateDraft("notes", event.target.value)} /></label>
             </div>
             <fieldset className="wishlist-tag-picker">
               <legend>Tags</legend>
@@ -740,7 +753,8 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
               <Button className="button button--primary" type="submit" disabled={saving}>{saving ? "Saving…" : editingItem ? "Save changes" : "Add to wishlist"}</Button>
             </div>
           </form>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       {archivingItem && (
@@ -792,15 +806,15 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
             <div className="wishlist-editor__fields">
               <label className="wishlist-field wishlist-field--wide"><span className="field-label">Maker</span><input required maxLength={120} value={acquireMaker} onChange={(event) => setAcquireMaker(event.target.value)} /></label>
               <label className="wishlist-field"><span className="field-label">Container</span>
-                <select required value={acquireShelfId} onChange={(event) => { setAcquireShelfId(event.target.value); setAcquireShelfNumber("1"); }}>
+                <Select required value={acquireShelfId} onChange={(event) => { setAcquireShelfId(event.target.value); setAcquireShelfNumber("1"); }}>
                   <option value="">Choose a container</option>
                   {shelves.map((shelf) => <option key={shelf.id} value={shelf.id}>{shelf.name}</option>)}
-                </select>
+                </Select>
               </label>
               <label className="wishlist-field"><span className="field-label">Shelf / level</span>
-                <select required disabled={!selectedShelf} value={acquireShelfNumber} onChange={(event) => setAcquireShelfNumber(event.target.value)}>
+                <Select required disabled={!selectedShelf} value={acquireShelfNumber} onChange={(event) => setAcquireShelfNumber(event.target.value)}>
                   {Array.from({ length: selectedShelf?.shelfCount ?? 0 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
-                </select>
+                </Select>
               </label>
             </div>
             {!shelves.length && <p className="wishlist-error">Add a container before placing a game in the collection. <Link to="/">Go to the library</Link>.</p>}

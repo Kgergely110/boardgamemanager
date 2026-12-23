@@ -1,4 +1,4 @@
-import { Button, Eyebrow, FeedbackMessage } from "../components/ui";
+import { Button, Eyebrow, FeedbackMessage, Input, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -301,8 +301,9 @@ export function Wiki({ player, onLogout }: WikiProps) {
               <circle cx="10.5" cy="10.5" r="6.5" />
               <path d="m15.5 15.5 5 5" />
             </svg>
-            <input
+            <Input
               aria-label="Search wiki"
+              className="min-h-0 h-[39px] rounded-none border-0 bg-transparent px-0 py-2 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search concepts, strategies, tags, or games…"
               value={query}
@@ -578,7 +579,8 @@ export function Wiki({ player, onLogout }: WikiProps) {
                   <ReactMarkdown>{entryDraft.content || "_Nothing to preview yet._"}</ReactMarkdown>
                 </div>
               ) : (
-                <textarea
+                <Textarea
+                  className="min-h-[220px] rounded-none border-0 bg-[var(--surface)] p-3.5 text-sm leading-relaxed shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
                   aria-label="Markdown entry content"
                   maxLength={100_000}
                   onChange={(event) => setEntryDraft({ ...entryDraft, content: event.target.value })}

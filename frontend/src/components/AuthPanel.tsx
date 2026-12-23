@@ -95,7 +95,7 @@ export function AuthPanel({ setupRequired, onAuthenticated }: AuthPanelProps) {
           {error && (
             <FeedbackMessage className="form-error" message={error} onDismiss={() => setError("")} />
           )}
-          <Button className="button--wide" disabled={submitting} variant="primary">
+          <Button className="mt-1 w-full" disabled={submitting} size="lg" variant="primary">
             {submitting
               ? setupRequired ? "Creating account…" : "Signing in…"
               : setupRequired ? "Create account" : "Sign in"}

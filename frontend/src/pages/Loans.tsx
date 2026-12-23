@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Button, Eyebrow, FeedbackMessage } from "../components/ui";
+import { Button, Eyebrow, FeedbackMessage, Input, Select, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
 import { LibraryIcon } from "../components/LibraryIcon";
 import { api, getErrorMessage } from "../lib/api";
@@ -269,19 +269,19 @@ export function Loans({ player, onLogout }: { player: Player; onLogout: () => vo
               {!editingLoan && (
                 <label>
                   Loan direction
-                  <select
+                  <Select
                     onChange={(event) => setDraft((current) => ({ ...current, direction: event.target.value as LoanDirection, gameId: "", title: "" }))}
                     value={draft.direction}
                   >
                     <option value="BORROWED">Borrowed from someone</option>
                     <option value="LENT">Lent from my collection</option>
-                  </select>
+                  </Select>
                 </label>
               )}
               {draft.direction === "LENT" ? (
                 <label>
                   Game in my collection
-                  <select
+                  <Select
                     required
                     value={draft.gameId}
                     onChange={(event) => setDraft((current) => ({ ...current, gameId: event.target.value }))}
@@ -291,7 +291,7 @@ export function Loans({ player, onLogout }: { player: Player; onLogout: () => vo
                       <option value={editingLoan.game.id}>{editingLoan.game.name}</option>
                     )}
                     {availableGames.map((game) => <option key={game.id} value={game.id}>{game.name}</option>)}
-                  </select>
+                  </Select>
                 </label>
               ) : (
                 <label>
@@ -309,7 +309,7 @@ export function Loans({ player, onLogout }: { player: Player; onLogout: () => vo
               </label>
               <label className="loan-editor__notes">
                 Note <span className="loan-editor__optional">(optional)</span>
-                <textarea maxLength={2000} rows={3} value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} />
+                <Textarea className="min-h-[78px] text-sm leading-relaxed" maxLength={2000} rows={3} value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} />
               </label>
               {error && <FeedbackMessage message={error} onDismiss={() => setError("")} />}
               <div className="loan-editor__actions">
@@ -335,15 +335,15 @@ export function Loans({ player, onLogout }: { player: Player; onLogout: () => vo
           <form className="loans-search" onSubmit={(event) => { event.preventDefault(); setPage(1); setRevision((value) => value + 1); }}>
             <label>
               <span className="sr-only">Search loans</span>
-              <input aria-label="Search loans" maxLength={120} placeholder="Search game or person…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
+              <Input aria-label="Search loans" maxLength={120} placeholder="Search game or person…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
             </label>
             <label>
               <span className="sr-only">Loan direction</span>
-              <select aria-label="Loan direction" value={direction} onChange={(event) => { setDirection(event.target.value as LoanDirectionFilter); setPage(1); }}>
+              <Select aria-label="Loan direction" value={direction} onChange={(event) => { setDirection(event.target.value as LoanDirectionFilter); setPage(1); }}>
                 <option value="ALL">Both directions</option>
                 <option value="BORROWED">Borrowed from others</option>
                 <option value="LENT">Lent from my collection</option>
-              </select>
+              </Select>
             </label>
             <Button className="button button--quiet" type="submit">Search</Button>
           </form>

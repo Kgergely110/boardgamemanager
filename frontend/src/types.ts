@@ -2,6 +2,7 @@ export interface Player {
   id: string;
   username: string;
   fullName: string;
+  avatar?: string | null;
   isAdmin: boolean;
 }
 
@@ -58,6 +59,24 @@ export interface Game {
   };
   tags: Tag[];
   activeLoan?: Pick<GameLoan, "counterparty" | "dueAt"> | null;
+}
+
+export interface ScoreSheetColumn {
+  id: string;
+  name: string;
+  emoji: string | null;
+  weight: number;
+}
+
+export interface ScoreSheet {
+  calculationVersion: 1;
+  columns: ScoreSheetColumn[];
+  bonusLabel: string | null;
+}
+
+export interface ScoreBreakdown {
+  values: Record<string, number | null>;
+  bonus: number | null;
 }
 
 export type LoanDirection = "LENT" | "BORROWED";
@@ -239,6 +258,7 @@ export interface PlayLogParticipant {
   displayName: string;
   placement: number | null;
   score: number | null;
+  scoreBreakdown: ScoreBreakdown | null;
 }
 
 export interface PlayLog {
@@ -249,6 +269,7 @@ export interface PlayLog {
   duration: number | null;
   location: string | null;
   notes: string | null;
+  scoreSheetSnapshot: ScoreSheet | null;
   game: {
     id: string;
     name: string;

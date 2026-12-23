@@ -9,6 +9,7 @@ A self-hosted board-game library for organizing games, their physical locations,
 - **Documents and tags:** Keep Markdown rules and other game documents, including mission or scenario material. Create reusable tags and associate them with games.
 - **Players and feedback:** Maintain registered player accounts as well as guest names for play logs. Players can rate games; the library can also record game awards.
 - **Play history and insights:** Create, edit, filter, and delete play logs. Record participants, scores and placements, duration, date, and location. Build scores from multiple point values with Add and Subtract controls; places update automatically from highest score, with ties sharing a place. Each registered app user can be listed only once per log. Explore play frequency and results by game, tag, player, and time period.
+- **Game score sheets:** Optionally define named, emoji-labeled scoring columns for each game, set a weight per column, and add a per-player bonus such as personal-goal points. Play logs calculate totals and placements, and preserve the score sheet and each player's breakdown as a historical snapshot.
 - **Game nights:** Group logs into a game night, view a recap and standings, and download a one-page PDF certificate for the winning player when the night is closed. Closed game nights with no play logs or ongoing games are removed automatically.
 - **Game loans:** Track games borrowed from others or lent from the collection, expected return dates, notes, overdue items, and returned-loan history. Lent games remain visible in the library with an “On loan” label and borrower details; they are excluded from play selection. Borrowed games are selectable in Let’s play and suggested when recording a play log, without being added to owned inventory.
 - **Ongoing games:** Track a game in progress, pause or resume its timer, and finish it by creating a play log.
@@ -150,6 +151,9 @@ Resource routes require a bearer token. `GET /health`, `GET /api/auth/status`, `
 | `POST` | `/api/tags` | Create a tag |
 | `GET` | `/api/players` | List registered players |
 | `GET` | `/api/games/{gameId}/reviews` | Get ratings and awards for a game |
+| `GET` | `/api/games/{gameId}/score-sheet` | Get a game's optional score sheet |
+| `PUT` | `/api/games/{gameId}/score-sheet` | Create or replace a game's score sheet |
+| `DELETE` | `/api/games/{gameId}/score-sheet` | Remove a game's score sheet |
 | `PUT` | `/api/games/{gameId}/ratings/me` | Create or update the current player's rating |
 | `DELETE` | `/api/games/{gameId}/ratings/me` | Delete the current player's rating |
 | `POST` | `/api/games/{gameId}/awards` | Record an award for a game |
@@ -160,8 +164,8 @@ Resource routes require a bearer token. `GET /health`, `GET /api/auth/status`, `
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/play-logs` | List play logs and filtered statistics; paginated in 100-item pages |
-| `POST` | `/api/play-logs` | Create a play log |
-| `PUT` | `/api/play-logs/{id}` | Replace a play log |
+| `POST` | `/api/play-logs` | Create a play log; optionally include per-player `scoreBreakdown` values for games with a score sheet |
+| `PUT` | `/api/play-logs/{id}` | Replace a play log while preserving its original score-sheet snapshot unless the game is changed |
 | `DELETE` | `/api/play-logs/{id}` | Delete a play log |
 | `GET` | `/api/play-logs/guest-games` | Search guest games used in play logs |
 | `GET` | `/api/game-nights` | List recent game nights |

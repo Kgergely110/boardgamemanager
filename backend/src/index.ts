@@ -26,6 +26,7 @@ import wikiRoutes from "./routes/wiki.js";
 import ambienceRoutes from "./routes/ambience.js";
 import wishlistRoutes from "./routes/wishlist.js";
 import loanRoutes from "./routes/loans.js";
+import scoreSheetRoutes from "./routes/scoreSheets.js";
 import prisma from "./lib/prisma.js";
 
 dotenv.config();
@@ -75,6 +76,7 @@ app.use("/api/games", authenticateToken, gameDocumentRoutes);
 app.use("/api/games", authenticateToken, gameTagRoutes);
 app.use("/api/games", authenticateToken, gameImageRoutes);
 app.use("/api/games", authenticateToken, gameFeedbackRoutes);
+app.use("/api/games", authenticateToken, scoreSheetRoutes);
 app.use("/api/tags", authenticateToken, tagRoutes);
 app.use("/api/players", authenticateToken, playerRoutes);
 app.use("/api/play-logs", authenticateToken, playLogRoutes);

@@ -6,10 +6,42 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, getErrorMessage } from "../lib/api";
 import { rankByScore } from "../lib/scoreRanking";
 import { getSpotifyEmbed } from "../lib/spotifyEmbed";
-import { AmbienceSet, OngoingGame as OngoingGameRecord, Player as AppPlayer } from "../types";
+import {
+  AmbienceSet,
+  OngoingGame as OngoingGameRecord,
+  Player as AppPlayer,
+  ScoreBreakdown,
+  ScoreSheet,
+} from "../types";
 
 type ClockAction = "pause" | "resume" | "finish";
-type CloseoutResult = { placement: string; score: string };
+type CloseoutResult = {
+  placement: string;
+  score: string;
+  scoreValues: Record<string, string>;
+  bonus: string;
+};
+
+function closeoutTotal(result: CloseoutResult, sheet: ScoreSheet): string {
+  const enteredValues = sheet.columns.map((column) => result.scoreValues[column.id] ?? "");
+  const hasBonus = sheet.bonusLabel !== null && result.bonus.trim() !== "";
+  if (!enteredValues.some((value) => value.trim()) && !hasBonus) return "";
+  const total = sheet.columns.reduce(
+    (sum, column) => sum + (Number(result.scoreValues[column.id]) || 0) * column.weight,
+    Number(result.bonus) || 0,
+  );
+  return Number.isSafeInteger(total) ? String(total) : "";
+}
+
+function closeoutBreakdown(result: CloseoutResult, sheet: ScoreSheet): ScoreBreakdown {
+  return {
+    values: Object.fromEntries(sheet.columns.map((column) => {
+      const value = result.scoreValues[column.id]?.trim() ?? "";
+      return [column.id, value ? Number(value) : null];
+    })),
+    bonus: sheet.bonusLabel && result.bonus.trim() ? Number(result.bonus) : null,
+  };
+}
 
 function formatElapsed(totalSeconds: number): string {
   const hours = Math.floor(totalSeconds / 3600);
@@ -33,10 +65,15 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [closeoutWasRunning, setCloseoutWasRunning] = useState(false);
   const [closeoutResults, setCloseoutResults] = useState<Record<string, CloseoutResult>>({});
+  const [closeoutScoreSheet, setCloseoutScoreSheet] = useState<ScoreSheet | null>(null);
+  const [scoreSheetLoading, setScoreSheetLoading] = useState(false);
+  const [scoreSheetLoadFailed, setScoreSheetLoadFailed] = useState(false);
+  const [scoreSheetRetry, setScoreSheetRetry] = useState(0);
   const [clockNow, setClockNow] = useState(() => performance.now());
   const [clockAnchor, setClockAnchor] = useState<{ elapsedSeconds: number; capturedAt: number } | null>(null);
   const refreshVersion = useRef(0);
   const hasLoadedGame = useRef(false);
+  const closeoutGameId = ongoingGame?.game?.id;
 
   useEffect(() => {
     let active = true;
@@ -114,6 +151,34 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
     return () => window.clearInterval(intervalId);
   }, [ongoingGame?.id, ongoingGame?.pausedAt]);
 
+  useEffect(() => {
+    if (!confirmFinish) return;
+    if (!closeoutGameId) {
+      setCloseoutScoreSheet(null);
+      setScoreSheetLoading(false);
+      setScoreSheetLoadFailed(false);
+      return;
+    }
+
+    let active = true;
+    setScoreSheetLoading(true);
+    setScoreSheetLoadFailed(false);
+    api.get<{ data: ScoreSheet | null }>(`/games/${closeoutGameId}/score-sheet`)
+      .then(({ data }) => {
+        if (active) setCloseoutScoreSheet(data.data);
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setScoreSheetLoadFailed(true);
+          setError(getErrorMessage(requestError));
+        }
+      })
+      .finally(() => {
+        if (active) setScoreSheetLoading(false);
+      });
+    return () => { active = false; };
+  }, [closeoutGameId, confirmFinish, scoreSheetRetry]);
+
   const elapsedSeconds = ongoingGame && clockAnchor
     ? clockAnchor.elapsedSeconds + (ongoingGame.pausedAt ? 0 : Math.floor((clockNow - clockAnchor.capturedAt) / 1000))
     : 0;
@@ -150,8 +215,11 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
     }
     setCloseoutResults(Object.fromEntries(ongoingGame.participants.map((participant) => [
       participant.id,
-      { placement: "", score: "" },
+      { placement: "", score: "", scoreValues: {}, bonus: "" },
     ])));
+    setCloseoutScoreSheet(null);
+    setScoreSheetLoading(Boolean(ongoingGame.game?.id));
+    setScoreSheetLoadFailed(false);
     setError("");
     setConfirmFinish(true);
   }
@@ -166,13 +234,47 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
     if (!ongoingGame) return;
     setCloseoutResults((current) => {
       const participantResults = ongoingGame.participants.map(({ id }) => {
-        const result = current[id] ?? { placement: "", score: "" };
+        const result = current[id] ?? { placement: "", score: "", scoreValues: {}, bonus: "" };
         return { id, ...result, score: id === participantId ? score : result.score };
       });
       return rankByScore(participantResults).reduce<Record<string, CloseoutResult>>((results, result) => {
-        results[result.id] = { placement: result.placement, score: result.score };
+        results[result.id] = {
+          ...(current[result.id] ?? { scoreValues: {}, bonus: "" }),
+          placement: result.placement,
+          score: result.score,
+        };
         return results;
       }, {});
+    });
+  }
+
+  function updateCloseoutBreakdown(
+    participantId: string,
+    changes: { columnId?: string; value?: string; bonus?: string },
+  ) {
+    if (!ongoingGame || !closeoutScoreSheet) return;
+    setCloseoutResults((current) => {
+      const next = { ...current };
+      const existing = next[participantId] ?? { placement: "", score: "", scoreValues: {}, bonus: "" };
+      next[participantId] = {
+        ...existing,
+        scoreValues: changes.columnId
+          ? { ...existing.scoreValues, [changes.columnId]: changes.value ?? "" }
+          : existing.scoreValues,
+        bonus: changes.bonus ?? existing.bonus,
+      };
+      const ranked = rankByScore(ongoingGame.participants.map(({ id }) => ({
+        id,
+        score: closeoutTotal(next[id] ?? { placement: "", score: "", scoreValues: {}, bonus: "" }, closeoutScoreSheet),
+      })));
+      for (const result of ranked) {
+        next[result.id] = {
+          ...(next[result.id] ?? { scoreValues: {}, bonus: "" }),
+          placement: result.placement,
+          score: result.score,
+        };
+      }
+      return next;
     });
   }
 
@@ -184,7 +286,13 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
     try {
       await api.post(`/ongoing-games/${ongoingGame.id}/finish`, {
         results: ongoingGame.participants.map((participant) => {
-          const result = closeoutResults[participant.id] ?? { placement: "", score: "" };
+          const result = closeoutResults[participant.id] ?? { placement: "", score: "", scoreValues: {}, bonus: "" };
+          if (closeoutScoreSheet) {
+            return {
+              participantId: participant.id,
+              scoreBreakdown: closeoutBreakdown(result, closeoutScoreSheet),
+            };
+          }
           return {
             participantId: participant.id,
             placement: result.placement === "" ? null : Number(result.placement),
@@ -370,39 +478,98 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
           <form className="ongoing-game-confirm" onSubmit={(event) => void finishGame(event)} role="dialog" aria-modal="true" aria-labelledby="ongoing-game-confirm-title">
             <Eyebrow>SAVE THIS SESSION</Eyebrow>
             <h2 id="ongoing-game-confirm-title">How did the table finish?</h2>
-            <p>The clock is paused while you enter results. Scores set places automatically (highest total first; ties share a place), and you can adjust places manually. Placement points are 3 for first, 2 for second, and 1 for third.</p>
+            <p>{closeoutScoreSheet
+              ? "The clock is paused while you enter each category. Weighted totals and places are calculated automatically, with ties sharing a place."
+              : "The clock is paused while you enter results. Scores set places automatically (highest total first; ties share a place), and you can adjust places manually. Placement points are 3 for first, 2 for second, and 1 for third."}</p>
+            {scoreSheetLoading && <p role="status">Loading this game’s score sheet…</p>}
+            {scoreSheetLoadFailed && (
+              <Button className="button button--quiet" onClick={() => setScoreSheetRetry((value) => value + 1)} type="button">
+                Retry score sheet
+              </Button>
+            )}
+            {closeoutScoreSheet && (
+              <p className="ongoing-game-confirm__score-hint">
+                Total = each category × its weight{closeoutScoreSheet.bonusLabel ? `, plus ${closeoutScoreSheet.bonusLabel.toLocaleLowerCase()}` : ""}.
+              </p>
+            )}
             {ongoingGame.gameNightId && <p className="ongoing-game-confirm__night">This log will count toward tonight’s game-night standings.</p>}
             <div className="ongoing-game-closeout__players">
               {ongoingGame.participants.map((participant) => {
-                const result = closeoutResults[participant.id] ?? { placement: "", score: "" };
+                const result = closeoutResults[participant.id] ?? { placement: "", score: "", scoreValues: {}, bonus: "" };
                 return (
                   <fieldset className="ongoing-game-closeout__player" key={participant.id}>
                     <legend>{participant.displayName}</legend>
-                    <label>
-                      Place
-                      <select
-                        disabled={clockAction === "finish"}
-                        onChange={(event) => setCloseoutResults((current) => ({
-                          ...current,
-                          [participant.id]: {
-                            ...(current[participant.id] ?? { placement: "", score: "" }),
-                            placement: event.target.value,
-                          },
-                        }))}
-                        value={result.placement}
-                      >
-                        <option value="">Unranked</option>
-                        {ongoingGame.participants.map((_, index) => {
-                          const place = index + 1;
-                          return <option key={place} value={place}>{place}{place === 1 ? "st" : place === 2 ? "nd" : place === 3 ? "rd" : "th"} place</option>;
-                        })}
-                      </select>
-                    </label>
-                    <ScoreAccumulator
-                        disabled={clockAction === "finish"}
-                        onChange={(score) => updateCloseoutScore(participant.id, score)}
-                        value={result.score}
-                    />
+                    {closeoutScoreSheet ? (
+                      <>
+                        <fieldset className="score-sheet-entry">
+                          <legend>Score categories</legend>
+                          <div className="score-sheet-entry__fields">
+                            {closeoutScoreSheet.columns.map((column) => (
+                              <label key={column.id}>
+                                <span className="field-label">{column.emoji ? `${column.emoji} ` : ""}{column.name}<small>× {column.weight}</small></span>
+                                <input
+                                  aria-label={`${column.name} points for ${participant.displayName}`}
+                                  disabled={clockAction === "finish" || scoreSheetLoading}
+                                  max={1_000_000_000}
+                                  min={-1_000_000_000}
+                                  onChange={(event) => updateCloseoutBreakdown(participant.id, { columnId: column.id, value: event.target.value })}
+                                  step={1}
+                                  type="number"
+                                  value={result.scoreValues[column.id] ?? ""}
+                                />
+                              </label>
+                            ))}
+                            {closeoutScoreSheet.bonusLabel && (
+                              <label>
+                                <span className="field-label">{closeoutScoreSheet.bonusLabel}</span>
+                                <input
+                                  aria-label={`${closeoutScoreSheet.bonusLabel} points for ${participant.displayName}`}
+                                  disabled={clockAction === "finish" || scoreSheetLoading}
+                                  max={1_000_000_000}
+                                  min={-1_000_000_000}
+                                  onChange={(event) => updateCloseoutBreakdown(participant.id, { bonus: event.target.value })}
+                                  step={1}
+                                  type="number"
+                                  value={result.bonus}
+                                />
+                              </label>
+                            )}
+                          </div>
+                          <output className="score-sheet-entry__total">
+                            Total: {result.score ? `${Number(result.score).toLocaleString()} points` : "—"}
+                          </output>
+                        </fieldset>
+                        <span className="score-sheet-entry__place">{result.placement ? `Place ${result.placement}` : "Place set from total"}</span>
+                      </>
+                    ) : (
+                      <>
+                        <label>
+                          Place
+                          <select
+                            disabled={clockAction === "finish" || scoreSheetLoading || scoreSheetLoadFailed}
+                            onChange={(event) => setCloseoutResults((current) => ({
+                              ...current,
+                              [participant.id]: {
+                                ...(current[participant.id] ?? { placement: "", score: "", scoreValues: {}, bonus: "" }),
+                                placement: event.target.value,
+                              },
+                            }))}
+                            value={result.placement}
+                          >
+                            <option value="">Unranked</option>
+                            {ongoingGame.participants.map((_, index) => {
+                              const place = index + 1;
+                              return <option key={place} value={place}>{place}{place === 1 ? "st" : place === 2 ? "nd" : place === 3 ? "rd" : "th"} place</option>;
+                            })}
+                          </select>
+                        </label>
+                        <ScoreAccumulator
+                          disabled={clockAction === "finish" || scoreSheetLoading || scoreSheetLoadFailed}
+                          onChange={(score) => updateCloseoutScore(participant.id, score)}
+                          value={result.score}
+                        />
+                      </>
+                    )}
                   </fieldset>
                 );
               })}
@@ -416,7 +583,7 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
             )}
             <div className="ongoing-game-confirm__actions">
               <Button className="button button--quiet" disabled={clockAction === "finish"} onClick={() => void cancelFinish()} type="button">Keep playing</Button>
-              <Button className="button button--finish" disabled={clockAction === "finish"} type="submit">
+              <Button className="button button--finish" disabled={clockAction === "finish" || scoreSheetLoading || scoreSheetLoadFailed} type="submit">
                 {clockAction === "finish" ? "Saving log…" : "Finish & save log"}
               </Button>
             </div>

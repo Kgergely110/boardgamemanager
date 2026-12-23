@@ -1,4 +1,4 @@
-import { Button, ButtonLink, Eyebrow, FeedbackMessage } from "../components/ui";
+import { Button, ButtonLink, Eyebrow, FeedbackMessage, Input } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -93,7 +93,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
   }, []);
 
   useEffect(() => {
-    if (choice) revealAndFocus(choiceRef.current, ".lets-play-choice__actions .button--primary");
+    if (choice) revealAndFocus(choiceRef.current, '.lets-play-choice__actions [data-variant="default"]');
   }, [choice]);
 
   useEffect(() => {
@@ -622,7 +622,12 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
                     <circle cx="10.5" cy="10.5" r="6.5" />
                     <path d="m15.5 15.5 5 5" />
                   </svg>
-                  <input value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} placeholder="Search title, maker, or #tag…" />
+                  <Input
+                    className="h-auto min-h-0 rounded-none border-0 bg-transparent px-0 py-2 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                    value={libraryQuery}
+                    onChange={(event) => setLibraryQuery(event.target.value)}
+                    placeholder="Search title, maker, or #tag…"
+                  />
                 </span>
                 <span className="lets-play-search__count">{matchingLibraryGames.length} found</span>
               </label>
@@ -674,7 +679,13 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
                     <circle cx="10.5" cy="10.5" r="6.5" />
                     <path d="m15.5 15.5 5 5" />
                   </svg>
-                  <input id="guest-game-search" value={guestQuery} onChange={(event) => { setGuestQuery(event.target.value); setGuestPage(1); }} placeholder="Search saved guest games…" />
+                  <Input
+                    className="h-auto min-h-0 rounded-none border-0 bg-transparent px-0 py-2 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                    id="guest-game-search"
+                    value={guestQuery}
+                    onChange={(event) => { setGuestQuery(event.target.value); setGuestPage(1); }}
+                    placeholder="Search saved guest games…"
+                  />
                 </label>
                 <span className="lets-play-search__count">{guestGames?.pagination.total ?? "—"} saved</span>
               </form>
