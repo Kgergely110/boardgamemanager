@@ -11,7 +11,7 @@ import {
   createShelfSchema,
   updateShelfSchema,
 } from "./routes/shelves.js";
-import { createTagSchema } from "./routes/tags.js";
+import { createTagSchema, tagIdSchema, updateTagSchema } from "./routes/tags.js";
 import {
   arrangementSchema,
   createDocumentSchema,
@@ -89,6 +89,7 @@ const documentParams = z.object({ id: gameIdSchema, documentId: uuid });
 const gameTagParams = z.object({ id: gameIdSchema, tagId: uuid });
 const awardParams = z.object({ gameId: feedbackGameIdSchema, awardId: uuid });
 const interestParams = z.object({ id: wishlistIdSchema });
+const tagParams = z.object({ id: tagIdSchema });
 
 type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
 type SuccessStatus = 200 | 201 | 204;
@@ -99,7 +100,7 @@ interface RouteDefinition {
   path: string;
   tag: string;
   summary: string;
-  success: SuccessStatus;
+  success: SuccessStatus | SuccessStatus[];
   params?: RouteRequest["params"];
   query?: RouteRequest["query"];
   body?: ZodTypeAny;
@@ -135,8 +136,9 @@ function response(status: number) {
 
 function addRoute(route: RouteDefinition): void {
   const errorStatuses = route.errors ?? [400, 401, 404, 409];
+  const successStatuses = Array.isArray(route.success) ? route.success : [route.success];
   const responses = {
-    [route.success]: response(route.success),
+    ...Object.fromEntries(successStatuses.map((status) => [status, response(status)])),
     ...Object.fromEntries([...errorStatuses, 500].map((status) => [status, response(status)])),
   };
   const mediaType = route.bodyMediaType ?? "application/json";
@@ -194,7 +196,11 @@ const routes: RouteDefinition[] = [
   { method: "delete", path: "/api/games/{id}", tag: "Games", summary: "Archive a library game", success: 200, params: idParams },
   { method: "post", path: "/api/games/{id}/image", tag: "Games", summary: "Upload a game image", success: 200, params: idParams, body: z.object({ image: z.string().openapi({ format: "binary" }) }), bodyMediaType: "multipart/form-data", errors: [400, 401, 404, 413] },
   { method: "get", path: "/api/tags", tag: "Tags", summary: "List tags used by library games", success: 200 },
-  { method: "post", path: "/api/tags", tag: "Tags", summary: "Create a tag", success: 201, body: createTagSchema },
+  { method: "get", path: "/api/tags/unused", tag: "Tags", summary: "Preview tags with no associated games", success: 200 },
+  { method: "post", path: "/api/tags", tag: "Tags", summary: "Create a tag or return an existing tag", success: [200, 201], body: createTagSchema },
+  { method: "patch", path: "/api/tags/{id}", tag: "Tags", summary: "Rename a tag without changing its associations", success: 200, params: tagParams, body: updateTagSchema },
+  { method: "delete", path: "/api/tags/unused", tag: "Tags", summary: "Delete tags that have no associated games", success: 200 },
+  { method: "delete", path: "/api/tags/{id}", tag: "Tags", summary: "Delete a tag and its associations", success: 204, params: tagParams },
   { method: "get", path: "/api/players", tag: "Players", summary: "List registered players", success: 200 },
   { method: "get", path: "/api/games/{gameId}/reviews", tag: "Game feedback", summary: "Get ratings and awards for a game", success: 200, params: gameIdParams },
   { method: "put", path: "/api/games/{gameId}/ratings/me", tag: "Game feedback", summary: "Create or update the current player's rating", success: 200, params: gameIdParams, body: ratingSchema },

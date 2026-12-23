@@ -363,7 +363,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
                   <div className="lets-play-choice__facts">
                     <span>{playerRange(choice.game)}</span>
                     <span>{choice.game.playTime ? `${choice.game.playTime} min` : "Playtime unknown"}</span>
-                    {choice.game.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}
+                    {choice.game.tags.map((tag) => <span key={tag.id}>#{tag.name.toLowerCase()}</span>)}
                   </div>
                 </>
               ) : (
@@ -544,7 +544,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
                 {tags.length ? tags.map((tag) => (
                   <label key={tag.id} className={selectedTagIds.includes(tag.id) ? "lets-play-tag is-selected" : "lets-play-tag"}>
                     <input checked={selectedTagIds.includes(tag.id)} onChange={() => toggleTag(tag.id)} type="checkbox" />
-                    <span>#{tag.name}</span>
+                    <span>#{tag.name.toLowerCase()}</span>
                   </label>
                 )) : <span className="lets-play-tags__empty">No tags in the collection yet.</span>}
               </div>

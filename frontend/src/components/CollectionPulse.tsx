@@ -129,8 +129,8 @@ export function CollectionPulse({ data, loading, error, onDismiss, onRetry }: Co
               {data.popularTags.length ? (
                 <ul>
                   {data.popularTags.map((tag) => (
-                    <li aria-label={`${tag.name}: ${tag.gameCount} games`} key={tag.id}>
-                      <span className="collection-pulse__tag-name">#{tag.name}</span>
+                    <li aria-label={`${tag.name.toLowerCase()}: ${tag.gameCount} games`} key={tag.id}>
+                      <span className="collection-pulse__tag-name">#{tag.name.toLowerCase()}</span>
                       <span className="collection-pulse__tag-meter" aria-hidden="true">
                         <span
                           style={{

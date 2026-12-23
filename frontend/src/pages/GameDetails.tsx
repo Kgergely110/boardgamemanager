@@ -6,6 +6,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { LibraryIcon } from "../components/LibraryIcon";
 import { PlayLogCard } from "../components/PlayLogCard";
 import { ScoreSheetManager } from "../components/ScoreSheetManager";
+import { TagManagerDialog, type TagManagerChange } from "../components/TagManagerDialog";
 import { api, getErrorMessage } from "../lib/api";
 import {
   GameAward,
@@ -113,8 +114,10 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [availableTags, setAvailableTags] = useState<Tag[]>([]);
+  const [tagManagerOpen, setTagManagerOpen] = useState(false);
+  const [tagsRevision, setTagsRevision] = useState(0);
   const [tagsLoadError, setTagsLoadError] = useState("");
-  const [selectedTagId, setSelectedTagId] = useState("");
+  const [existingTagSearch, setExistingTagSearch] = useState("");
   const [newTagName, setNewTagName] = useState("");
   const [tagBusy, setTagBusy] = useState(false);
   const [tagError, setTagError] = useState("");
@@ -206,7 +209,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
     setTagsLoadError("");
     setTagError("");
     setTagNotice("");
-    setSelectedTagId("");
+    setExistingTagSearch("");
     setNewTagName("");
     setDescriptionEditing(false);
     setDescriptionError("");
@@ -259,6 +262,12 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
           if (active) setLoanStatusLoading(false);
         });
     } else setLoanStatusLoading(false);
+    return () => { active = false; };
+  }, [gameId, retry]);
+
+  useEffect(() => {
+    let active = true;
+    setTagsLoadError("");
     api.get<{ data: Tag[] }>("/tags")
       .then(({ data }) => {
         if (active) setAvailableTags(data.data);
@@ -267,7 +276,25 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
         if (active) setTagsLoadError(getErrorMessage(requestError));
       });
     return () => { active = false; };
-  }, [gameId, retry]);
+  }, [tagsRevision]);
+
+  function handleTagManagerChange(change: TagManagerChange) {
+    if (change.type === "renamed") {
+      setAvailableTags((current) => current.map((tag) => tag.id === change.tag.id ? change.tag : tag));
+      setGame((current) => current
+        ? {
+          ...current,
+          tags: current.tags.map((tag) => tag.id === change.tag.id ? change.tag : tag),
+        }
+        : current);
+    } else if (change.type === "deleted") {
+      setAvailableTags((current) => current.filter((tag) => tag.id !== change.tagId));
+      setGame((current) => current
+        ? { ...current, tags: current.tags.filter((tag) => tag.id !== change.tagId) }
+        : current);
+    }
+    setTagsRevision((revision) => revision + 1);
+  }
 
   useEffect(() => {
     let active = true;
@@ -351,7 +378,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
     try {
       const { data } = await api.post<{ data: Tag[] }>(`/games/${gameId}/tags`, { tagId });
       setGame((current) => current ? { ...current, tags: data.data } : current);
-      setSelectedTagId("");
+      setExistingTagSearch("");
       setTagNotice("The tag has been added to this game.");
     } catch (requestError) {
       setTagError(getErrorMessage(requestError));
@@ -378,28 +405,38 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
     }
   }
 
-  async function addSelectedTag(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (selectedTagId) await assignTag(selectedTagId);
-  }
-
   async function createTag(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!gameId || !newTagName.trim()) return;
+
+    const name = newTagName.trim().replace(/^#+\s*/, "").toLowerCase();
+    const existing = availableTags.find((tag) => tag.name === name);
+    if (existing) {
+      setNewTagName("");
+      if (game?.tags.some((tag) => tag.id === existing.id)) {
+        setTagError("");
+        setTagNotice(`“${existing.name.toLowerCase()}” is already on this game.`);
+      } else {
+        await assignTag(existing.id);
+      }
+      return;
+    }
+
     setTagBusy(true);
     setTagError("");
     setTagNotice("");
     try {
-      const { data: created } = await api.post<{ data: Tag }>("/tags", { name: newTagName.trim() });
-      setAvailableTags((current) =>
-        [...current, created.data].sort((a, b) => a.name.localeCompare(b.name)),
+      const { data: created } = await api.post<{ data: Tag }>("/tags", { name });
+      setAvailableTags((current) => current.some((tag) => tag.id === created.data.id)
+        ? current
+        : [...current, created.data].sort((a, b) => a.name.localeCompare(b.name)),
       );
       const { data: assigned } = await api.post<{ data: Tag[] }>(`/games/${gameId}/tags`, {
         tagId: created.data.id,
       });
       setGame((current) => current ? { ...current, tags: assigned.data } : current);
       setNewTagName("");
-      setTagNotice(`“${created.data.name}” has been created and added.`);
+      setTagNotice(`“${created.data.name.toLowerCase()}” has been added to this game.`);
     } catch (requestError) {
       setTagError(getErrorMessage(requestError));
     } finally {
@@ -655,6 +692,14 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
     );
   }
 
+  const existingTagMatches = existingTagSearch.trim()
+    ? availableTags.filter((tag) =>
+      !game?.tags.some((assigned) => assigned.id === tag.id)
+      && tag.name.toLocaleLowerCase().includes(existingTagSearch.trim().toLocaleLowerCase()),
+    )
+    : [];
+  const matchingExistingTags = existingTagMatches.slice(0, 10);
+
   return (
     <div className="library-shell game-dossier-shell">
       <LibraryRail player={player} onLogout={onLogout}>
@@ -724,7 +769,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                 {game.tags.length > 0 && (
                   <div className="dossier-tags" aria-label="Game tags">
                     {game.tags.map((tag) => (
-                      <span className="dossier-tag-chip" key={tag.id} style={tagStyle(tag.name)}>#{tag.name}</span>
+                      <span className="dossier-tag-chip" key={tag.id} style={tagStyle(tag.name)}>#{tag.name.toLowerCase()}</span>
                     ))}
                   </div>
                 )}
@@ -1059,6 +1104,13 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
               <div className="dossier-section__heading">
                 <Eyebrow>CLASSIFICATION</Eyebrow>
                 <h2>Tags &amp; categories</h2>
+                <Button
+                  className="button button--quiet"
+                  onClick={() => setTagManagerOpen(true)}
+                  type="button"
+                >
+                  Manage tags
+                </Button>
               </div>
               <div className="dossier-tag-list" aria-label="Assigned tags">
                 {game.tags.map((tag) => (
@@ -1067,9 +1119,9 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                     key={tag.id}
                     style={tagStyle(tag.name)}
                   >
-                    #{tag.name}
+                    #{tag.name.toLowerCase()}
                     <Button
-                      aria-label={`Remove ${tag.name} from ${game.name}`}
+                      aria-label={`Remove ${tag.name.toLowerCase()} from ${game.name}`}
                       disabled={tagBusy}
                       onClick={() => setPendingRemoval({ kind: "tag", tag })}
                       type="button"
@@ -1081,33 +1133,53 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                 {game.tags.length === 0 && <p className="dossier-tag-empty">No tags have been added to this game yet.</p>}
               </div>
               <div className="dossier-tag-controls">
-                {availableTags.some((tag) => !game.tags.some((assigned) => assigned.id === tag.id)) && (
-                  <form className="dossier-tag-form" onSubmit={addSelectedTag}>
-                    <label>
-                      Existing tag
-                      <select
-                        aria-label="Choose an existing tag"
-                        disabled={tagBusy}
-                        onChange={(event) => setSelectedTagId(event.target.value)}
-                        value={selectedTagId}
-                      >
-                        <option value="">Choose a tag…</option>
-                        {availableTags
-                          .filter((tag) => !game.tags.some((assigned) => assigned.id === tag.id))
-                          .map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
-                      </select>
-                    </label>
-                    <Button className="button button--quiet" disabled={tagBusy || !selectedTagId} type="submit">
-                      Add tag
-                    </Button>
-                  </form>
-                )}
+                <div className="dossier-tag-form dossier-tag-search">
+                  <label>
+                    Search existing tags
+                    <input
+                      aria-label="Search existing tags"
+                      autoComplete="off"
+                      disabled={tagBusy}
+                      onChange={(event) => setExistingTagSearch(event.target.value)}
+                      placeholder="Type a tag name…"
+                      type="search"
+                      value={existingTagSearch}
+                    />
+                  </label>
+                  {matchingExistingTags.length ? (
+                    <ul className="dossier-tag-search__results" aria-label="Matching tags">
+                      {matchingExistingTags.map((tag) => (
+                        <li key={tag.id}>
+                          <Button
+                            className="button button--quiet"
+                            disabled={tagBusy}
+                            onClick={() => void assignTag(tag.id)}
+                            type="button"
+                          >
+                            Add #{tag.name.toLowerCase()}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="dossier-tag-search__empty" role="status">
+                      {existingTagSearch.trim()
+                        ? "No unassigned tags match that search."
+                        : "Start typing to find an existing tag."}
+                    </p>
+                  )}
+                  {existingTagMatches.length > matchingExistingTags.length && (
+                    <p className="dossier-tag-search__empty" role="status">
+                      Showing 10 of {existingTagMatches.length} matches. Refine your search to narrow the list.
+                    </p>
+                  )}
+                </div>
                 <form className="dossier-tag-form" onSubmit={createTag}>
                   <label>
                     Create a new tag
                     <input
                       maxLength={40}
-                      onChange={(event) => setNewTagName(event.target.value)}
+                      onChange={(event) => setNewTagName(event.target.value.toLowerCase())}
                       placeholder="e.g. cooperative"
                       value={newTagName}
                     />
@@ -1328,7 +1400,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
               ? "Remove award"
               : "Remove rating"}
           description={pendingRemoval.kind === "tag"
-            ? `Remove “${pendingRemoval.tag.name}” from this game?`
+            ? `Remove “${pendingRemoval.tag.name.toLowerCase()}” from this game?`
             : pendingRemoval.kind === "award"
               ? `Remove “${pendingRemoval.award.name}” from this game?`
               : "Remove your rating and comment from this game?"}
@@ -1350,6 +1422,12 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
               : "Remove rating?"}
         />
       )}
+      <TagManagerDialog
+        open={tagManagerOpen}
+        onOpenChange={setTagManagerOpen}
+        onTagsChanged={handleTagManagerChange}
+        tags={availableTags}
+      />
     </div>
   );
 }

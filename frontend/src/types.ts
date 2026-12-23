@@ -128,6 +128,7 @@ export interface Tag {
   id: string;
   name: string;
   color: string | null;
+  gameCount?: number;
 }
 
 export type WishlistStatus = "CONSIDERING" | "WANTED" | "ORDERED" | "ACQUIRED" | "ARCHIVED";
