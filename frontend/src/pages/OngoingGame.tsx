@@ -384,7 +384,7 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
                       <div><dt>Typical playtime</dt><dd>{ongoingGame.game.playTime ? `${ongoingGame.game.playTime} min` : "Not listed"}</dd></div>
                     </dl>
                     {ongoingGame.game.tags.length > 0 && (
-                      <div className="ongoing-game-details__tags">{ongoingGame.game.tags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div>
+                      <div className="ongoing-game-details__tags">{ongoingGame.game.tags.map((tag) => <span key={tag.id}>#{tag.name.toLowerCase()}</span>)}</div>
                     )}
                   </>
                 )}
@@ -426,10 +426,10 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
                       <article className="ongoing-game-ambience__set" key={set.id}>
                         <div className="ongoing-game-ambience__set-heading">
                           <div><h3>{set.name}</h3>{set.description && <p>{set.description}</p>}</div>
-                          <span>{gameSpecific ? "GAME SETUP" : `#${matchingTags.map((tag) => tag.name).join(" · #")}`}</span>
+                          <span>{gameSpecific ? "GAME SETUP" : `#${matchingTags.map((tag) => tag.name.toLowerCase()).join(" · #")}`}</span>
                         </div>
                         {matchingTags.length > 0 && gameSpecific && (
-                          <div className="ongoing-game-ambience__tags">{matchingTags.map((tag) => <span key={tag.id}>#{tag.name}</span>)}</div>
+                          <div className="ongoing-game-ambience__tags">{matchingTags.map((tag) => <span key={tag.id}>#{tag.name.toLowerCase()}</span>)}</div>
                         )}
                         <div className="ongoing-game-ambience__links">
                           {set.links.map((link) => {

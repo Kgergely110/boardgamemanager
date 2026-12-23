@@ -388,7 +388,7 @@ export function Wiki({ player, onLogout }: WikiProps) {
                           <span className="wiki-entry__title">{entry.title}</span>
                           {entry.tags.length > 0 && (
                             <span className="wiki-entry__tag-preview">
-                              {entry.tags.slice(0, 3).map((tag) => <span key={tag.id}>#{tag.name}</span>)}
+                              {entry.tags.slice(0, 3).map((tag) => <span key={tag.id}>#{tag.name.toLowerCase()}</span>)}
                               {entry.tags.length > 3 && <span>+{entry.tags.length - 3}</span>}
                             </span>
                           )}
@@ -405,10 +405,10 @@ export function Wiki({ player, onLogout }: WikiProps) {
                                   <Button
                                     className="wiki-tag"
                                     key={tag.id}
-                                    onClick={() => setQuery(tag.name)}
+                                    onClick={() => setQuery(tag.name.toLowerCase())}
                                     type="button"
                                   >
-                                    #{tag.name}
+                                    #{tag.name.toLowerCase()}
                                   </Button>
                                 ))}
                               </div>
@@ -603,7 +603,7 @@ export function Wiki({ player, onLogout }: WikiProps) {
                           onChange={(event) => toggleTag(tag.id, event.target.checked)}
                           type="checkbox"
                         />
-                        <span>#{tag.name}</span>
+                        <span>#{tag.name.toLowerCase()}</span>
                       </label>
                     ))}
                   </div>

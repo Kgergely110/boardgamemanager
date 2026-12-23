@@ -283,7 +283,7 @@ export function Ambience({ player, onLogout }: { player: Player; onLogout: () =>
                         ...draft,
                         tagIds: toggleId(draft.tagIds, tag.id),
                       })} type="checkbox" />
-                      <span>#{tag.name}</span>
+                      <span>#{tag.name.toLowerCase()}</span>
                     </label>
                   ))}
                   {tags.length === 0 && <p className="ambience-picker__empty">Add tags to games to use shared atmospheres.</p>}
@@ -396,7 +396,7 @@ export function Ambience({ player, onLogout }: { player: Player; onLogout: () =>
                   {set.description && <p className="ambience-card__description">{set.description}</p>}
                   <div className="ambience-card__associations">
                     {set.games.map((game) => <span className="ambience-chip" key={game.id}>{game.name}</span>)}
-                    {set.tags.map((tag) => <span className="ambience-chip ambience-chip--tag" key={tag.id}>#{tag.name}</span>)}
+                    {set.tags.map((tag) => <span className="ambience-chip ambience-chip--tag" key={tag.id}>#{tag.name.toLowerCase()}</span>)}
                     {set.games.length + set.tags.length === 0 && <span className="ambience-card__unassigned">Not connected to a game or tag</span>}
                   </div>
                   <div className="ambience-card__links">

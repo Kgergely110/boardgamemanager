@@ -591,7 +591,7 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
               Game type
               <select value={filterDraft.tagId} onChange={(event) => setFilterDraft((value) => ({ ...value, tagId: event.target.value }))}>
                 <option value="">All types</option>
-                {tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
+                {tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name.toLowerCase()}</option>)}
               </select>
             </label>
             <label>

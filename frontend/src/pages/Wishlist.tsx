@@ -522,7 +522,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
             <span>Tag</span>
             <Select value={filters.tagId} onChange={(event) => changeFilter("tagId", event.target.value)}>
               <option value="">All tags</option>
-              {tags.map((tag) => <option key={tag.id} value={tag.id}>#{tag.name}</option>)}
+              {tags.map((tag) => <option key={tag.id} value={tag.id}>#{tag.name.toLowerCase()}</option>)}
             </Select>
           </label>
           <label className="wishlist-field">
@@ -628,7 +628,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
                   </div>
                   {item.tags.length > 0 && (
                     <div className="wishlist-card__tags">
-                      {item.tags.map((tag) => <span className="wishlist-tag" key={tag.id}>#{tag.name}</span>)}
+                      {item.tags.map((tag) => <span className="wishlist-tag" key={tag.id}>#{tag.name.toLowerCase()}</span>)}
                     </div>
                   )}
                   {item.notes && <details className="wishlist-card__notes"><summary>Household notes</summary><p>{item.notes}</p></details>}
@@ -717,8 +717,8 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
               <label className="wishlist-field"><span>Priority</span><Select value={draft.priority} onChange={(event) => updateDraft("priority", event.target.value)}><option value="HIGH">High</option><option value="NORMAL">Medium</option><option value="LOW">Low</option></Select></label>
               <label className="wishlist-field"><span>Minimum players</span><input type="number" min="1" max="100" value={draft.minPlayers} onChange={(event) => updateDraft("minPlayers", event.target.value)} /></label>
               <label className="wishlist-field"><span>Maximum players</span><input type="number" min="1" max="100" value={draft.maxPlayers} onChange={(event) => updateDraft("maxPlayers", event.target.value)} /></label>
-              <label className="wishlist-field"><span>Age limit</span><input type="number" min="0" max="100" value={draft.ageLimit} onChange={(event) => updateDraft("ageLimit", event.target.value)} /></label>
               <label className="wishlist-field"><span>Play time (minutes)</span><input type="number" min="1" max="10000" value={draft.playTime} onChange={(event) => updateDraft("playTime", event.target.value)} /></label>
+              <label className="wishlist-field"><span>Age recommendation</span><input type="number" min="0" max="100" value={draft.ageLimit} onChange={(event) => updateDraft("ageLimit", event.target.value)} /></label>
               <label className="wishlist-field"><span>Estimated price</span><input ref={estimatedPriceInputRef} type="text" inputMode="decimal" autoComplete="off" maxLength={16} value={draft.estimatedPrice} onChange={(event) => {
                 const value = event.currentTarget.value;
                 const cursor = event.currentTarget.selectionStart ?? value.length;
@@ -740,7 +740,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
                 {tags.length ? tags.map((tag) => (
                   <label className="wishlist-tag-option" key={tag.id}>
                     <input type="checkbox" checked={draft.tagIds.includes(tag.id)} disabled={!draft.tagIds.includes(tag.id) && draft.tagIds.length >= 30} onChange={() => updateDraft("tagIds", draft.tagIds.includes(tag.id) ? draft.tagIds.filter((id) => id !== tag.id) : [...draft.tagIds, tag.id])} />
-                    <span>#{tag.name}</span>
+                    <span>#{tag.name.toLowerCase()}</span>
                   </label>
                 )) : <p>No tags yet. Add them from the collection.</p>}
               </div>

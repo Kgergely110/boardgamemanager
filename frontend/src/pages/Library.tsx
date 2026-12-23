@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Bookcase } from "../components/Bookcase";
 import { CollectionPulse } from "../components/CollectionPulse";
 import { LibraryIcon } from "../components/LibraryIcon";
+import { TagManagerDialog } from "../components/TagManagerDialog";
 import { api, getErrorMessage, setAuthToken } from "../lib/api";
 import { matchesGameSearch } from "../lib/gameSearch";
 import { getActiveLoans } from "../lib/loans";
@@ -33,6 +34,16 @@ function optionalNumber(value: string): number | undefined {
   return value.trim() ? Number(value) : undefined;
 }
 
+function getShelfLevelError(shelves: Shelf[], shelfId: string, value: string): string {
+  const shelf = shelves.find((item) => item.id === shelfId);
+  if (!shelf) return "Choose a container for this game.";
+  const level = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isInteger(level) || level < 1 || level > shelf.shelfCount) {
+    return `Level must be a whole number from 1 to ${shelf.shelfCount} for this container.`;
+  }
+  return "";
+}
+
 function isGameOrientation(value: string): value is Game["orientation"] {
   return value === "vertical" || value === "horizontal" || value === "flat" || value === "stacked";
 }
@@ -41,6 +52,7 @@ export function Library({ player, onLogout }: LibraryProps) {
   const [shelves, setShelves] = useState<Shelf[]>([]);
   const [games, setGames] = useState<Game[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [tagManagerOpen, setTagManagerOpen] = useState(false);
   const [collectionPulse, setCollectionPulse] = useState<CollectionPulseData | null>(null);
   const [collectionPulseLoading, setCollectionPulseLoading] = useState(true);
   const [collectionPulseError, setCollectionPulseError] = useState("");
@@ -56,6 +68,7 @@ export function Library({ player, onLogout }: LibraryProps) {
   const [editingGame, setEditingGame] = useState<Game | null>(null);
   const [gameFormShelfId, setGameFormShelfId] = useState("");
   const [gameFormShelfNumber, setGameFormShelfNumber] = useState("1");
+  const [gameLevelError, setGameLevelError] = useState("");
   const [gameOrientation, setGameOrientation] = useState<Game["orientation"]>("vertical");
   const [gameStackedOnId, setGameStackedOnId] = useState("");
   const [catalogRevision, setCatalogRevision] = useState(0);
@@ -298,11 +311,13 @@ export function Library({ player, onLogout }: LibraryProps) {
       setError("Choose a container for this game.");
       return;
     }
-    const shelfNumber = Number(shelfNumberValue);
-    if (!/^\d+$/.test(shelfNumberValue) || !Number.isInteger(shelfNumber) || shelfNumber < 1 || shelfNumber > shelf.shelfCount) {
-      setError(`Level must be a whole number from 1 to ${shelf.shelfCount} for this container.`);
+    const levelError = getShelfLevelError(shelves, shelfId, shelfNumberValue);
+    if (levelError) {
+      setGameLevelError(levelError);
       return;
     }
+    setGameLevelError("");
+    const shelfNumber = Number(shelfNumberValue);
 
     const body: PendingGameCreation["body"] = {
       name: String(form.get("name") ?? ""),
@@ -350,6 +365,10 @@ export function Library({ player, onLogout }: LibraryProps) {
     } finally {
       setRestoringGame(false);
     }
+  }
+
+  function handleTagManagerChange() {
+    setCatalogRevision((revision) => revision + 1);
   }
 
   async function saveArrangement(
@@ -469,6 +488,7 @@ export function Library({ player, onLogout }: LibraryProps) {
     setEditingGame(null);
     setGameFormShelfId(selectedShelfId === "all" ? shelves[0]?.id ?? "" : selectedShelfId);
     setGameFormShelfNumber("1");
+    setGameLevelError("");
     setGameOrientation("vertical");
     setGameStackedOnId("");
     setGameFormOpen(true);
@@ -479,6 +499,7 @@ export function Library({ player, onLogout }: LibraryProps) {
     setEditingGame(game);
     setGameFormShelfId(game.shelfId);
     setGameFormShelfNumber(String(game.shelfNumber));
+    setGameLevelError("");
     setGameOrientation(game.orientation);
     setGameStackedOnId(game.stackedOnId ?? "");
     setGameFormOpen(true);
@@ -628,6 +649,14 @@ export function Library({ player, onLogout }: LibraryProps) {
             </Button>
             <Button className="button button--quiet" onClick={openNewShelf}>Add container</Button>
             <Button
+              aria-haspopup="dialog"
+              className="button button--quiet"
+              onClick={() => setTagManagerOpen(true)}
+              type="button"
+            >
+              Manage tags
+            </Button>
+            <Button
               className="button button--primary"
               disabled={shelves.length === 0}
               onClick={openNewGame}
@@ -662,7 +691,7 @@ export function Library({ player, onLogout }: LibraryProps) {
             <kbd>Search</kbd>
           </label>
           <datalist id="game-tag-search-suggestions">
-            {tags.map((tag) => <option key={tag.id} value={`#${tag.name}`} />)}
+            {tags.map((tag) => <option key={tag.id} value={`#${tag.name.toLowerCase()}`} />)}
           </datalist>
         </section>
 
@@ -732,6 +761,7 @@ export function Library({ player, onLogout }: LibraryProps) {
                     setGameFormShelfId(event.target.value);
                     setGameFormShelfNumber("1");
                     setGameStackedOnId("");
+                    setGameLevelError("");
                   }}
                   required
                   value={gameFormShelfId}
@@ -749,15 +779,21 @@ export function Library({ player, onLogout }: LibraryProps) {
                   onChange={(event) => {
                     setGameFormShelfNumber(event.target.value.replace(/\D/g, "").slice(0, 3));
                     setGameStackedOnId("");
+                    setGameLevelError("");
                     setError("");
                   }}
+                  onBlur={(event) => setGameLevelError(
+                    getShelfLevelError(shelves, gameFormShelfId, event.currentTarget.value),
+                  )}
+                  aria-describedby={gameLevelError ? "game-level-error" : undefined}
+                  aria-invalid={Boolean(gameLevelError)}
                   pattern="[0-9]+"
                   required
                   value={gameFormShelfNumber}
                 />
-                <span className="field-note">
-                  Enter a level from 1 to {shelves.find((shelf) => shelf.id === gameFormShelfId)?.shelfCount ?? 100}.
-                </span>
+                {gameLevelError && (
+                  <span className="field-note field-note--error" id="game-level-error" role="alert">{gameLevelError}</span>
+                )}
               </label>
               <label>Stored orientation
                 <select
@@ -971,6 +1007,12 @@ export function Library({ player, onLogout }: LibraryProps) {
           </section>
         </div>
       )}
+      <TagManagerDialog
+        open={tagManagerOpen}
+        onOpenChange={setTagManagerOpen}
+        onTagsChanged={handleTagManagerChange}
+        tags={tags}
+      />
     </div>
   );
 }
