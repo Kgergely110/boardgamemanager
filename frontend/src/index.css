@@ -355,6 +355,16 @@ a, a:hover { text-decoration: none; }
 .form-actions { grid-column: 1/-1; display: flex; justify-content: flex-end; gap: 9px; padding-top: 4px; }
 .inline-form input[type="color"] { height: 45px; padding: 4px; }
 .game-form .form-grid { display: grid; grid-template-columns: repeat(3, minmax(130px, 1fr)); gap: 14px; }
+.game-form-tags { display: grid; gap: 10px; margin-top: 16px; padding: 14px; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface); }
+.game-form-tags__heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+.game-form-tags__heading > span:last-child, .game-form-tags__empty { margin: 0; color: var(--muted); font: 14px/1.45 var(--font-ui); }
+.game-form-tags__selected, .game-form-tags__results { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.game-form-tags__selected li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 5px 4px 10px; border: 1px solid var(--surface-border); border-radius: 999px; color: var(--rail-accent); background: var(--surface-muted); font: 600 14px var(--font-ui); }
+.game-form-tags__selected .button { min-width: 24px; min-height: 24px; width: 24px; padding: 0; border-radius: 50%; }
+.game-form-tags__search { display: grid; gap: 6px; }
+.game-form-tags__results .button { min-height: 34px; padding: 0 10px; }
+.game-form-tags__create { justify-self: start; }
+.game-form-tags__error { margin: 0; }
 .inline-form input[type="file"] { padding: 7px; font-size: 14px; }
 .upload-note { margin: 12px 0 0; color: var(--muted); font: 14px var(--font-ui); }
 

@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Bookcase } from "../components/Bookcase";
 import { CollectionPulse } from "../components/CollectionPulse";
 import { LibraryIcon } from "../components/LibraryIcon";
-import { TagManagerDialog } from "../components/TagManagerDialog";
+import { TagManagerDialog, type TagManagerChange } from "../components/TagManagerDialog";
 import { api, getErrorMessage, setAuthToken } from "../lib/api";
 import { matchesGameSearch } from "../lib/gameSearch";
 import { getActiveLoans } from "../lib/loans";
@@ -20,6 +20,7 @@ interface LibraryProps {
 interface PendingGameCreation {
   body: Record<string, string | number | null | undefined>;
   imageFile: File | null;
+  tagIds: string[];
 }
 
 const shelfTypes: Record<string, string> = {
@@ -68,6 +69,10 @@ export function Library({ player, onLogout }: LibraryProps) {
   const [editingGame, setEditingGame] = useState<Game | null>(null);
   const [gameFormShelfId, setGameFormShelfId] = useState("");
   const [gameFormShelfNumber, setGameFormShelfNumber] = useState("1");
+  const [gameFormTagIds, setGameFormTagIds] = useState<string[]>([]);
+  const [gameTagSearch, setGameTagSearch] = useState("");
+  const [creatingGameTag, setCreatingGameTag] = useState(false);
+  const [gameTagCreateError, setGameTagCreateError] = useState("");
   const [gameLevelError, setGameLevelError] = useState("");
   const [gameOrientation, setGameOrientation] = useState<Game["orientation"]>("vertical");
   const [gameStackedOnId, setGameStackedOnId] = useState("");
@@ -255,6 +260,7 @@ export function Library({ player, onLogout }: LibraryProps) {
   async function submitGame(
     body: PendingGameCreation["body"],
     imageFile: File | null,
+    tagIds: string[],
     deletedGameId?: string,
   ) {
     setError("");
@@ -274,6 +280,31 @@ export function Library({ player, onLogout }: LibraryProps) {
       } catch (uploadError) {
         imageUploadError = getErrorMessage(uploadError);
       }
+    }
+    const currentTagIds = savedGame.tags.map((tag) => tag.id);
+    const targetTagIds = deletedGameId
+      ? [...new Set([...currentTagIds, ...tagIds])]
+      : tagIds;
+    try {
+      for (const tagId of currentTagIds) {
+        if (!targetTagIds.includes(tagId)) {
+          await api.delete(`/games/${savedGame.id}/tags/${tagId}`);
+        }
+      }
+      for (const tagId of targetTagIds) {
+        if (!currentTagIds.includes(tagId)) {
+          await api.post(`/games/${savedGame.id}/tags`, { tagId });
+        }
+      }
+    } catch (requestError) {
+      setEditingGame(savedGame);
+      setGameFormTagIds(targetTagIds);
+      setPendingGameCreation(null);
+      setDeletedGameMatches([]);
+      setDeletedMatchesTruncated(false);
+      setCatalogRevision((revision) => revision + 1);
+      setSelectedShelfId(savedGame.shelf.id);
+      throw new Error(`The game was saved, but its tags could not be fully updated: ${getErrorMessage(requestError)}`);
     }
     setCatalogRevision((revision) => revision + 1);
     setSelectedShelfId(savedGame.shelf.id);
@@ -343,13 +374,13 @@ export function Library({ player, onLogout }: LibraryProps) {
           truncated: boolean;
         }>(`/games/deleted-matches?${params.toString()}`);
         if (data.data.length > 0) {
-          setPendingGameCreation({ body, imageFile });
+          setPendingGameCreation({ body, imageFile, tagIds: gameFormTagIds });
           setDeletedGameMatches(data.data);
           setDeletedMatchesTruncated(data.truncated);
           return;
         }
       }
-      await submitGame(body, imageFile);
+      await submitGame(body, imageFile, gameFormTagIds);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     }
@@ -359,7 +390,12 @@ export function Library({ player, onLogout }: LibraryProps) {
     if (!pendingGameCreation) return;
     setRestoringGame(true);
     try {
-      await submitGame(pendingGameCreation.body, pendingGameCreation.imageFile, deletedGameId);
+      await submitGame(
+        pendingGameCreation.body,
+        pendingGameCreation.imageFile,
+        pendingGameCreation.tagIds,
+        deletedGameId,
+      );
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -367,8 +403,35 @@ export function Library({ player, onLogout }: LibraryProps) {
     }
   }
 
-  function handleTagManagerChange() {
+  function handleTagManagerChange(change: TagManagerChange) {
+    if (change.type === "deleted") {
+      setGameFormTagIds((current) => current.filter((id) => id !== change.tagId));
+    }
     setCatalogRevision((revision) => revision + 1);
+  }
+
+  async function createAndSelectGameTag() {
+    const name = gameTagSearch.trim().replace(/^#+\s*/, "").toLowerCase();
+    if (!name || creatingGameTag) return;
+
+    setCreatingGameTag(true);
+    setGameTagCreateError("");
+    try {
+      const { data } = await api.post<{ data: Tag }>("/tags", { name });
+      setTags((current) => current.some((tag) => tag.id === data.data.id)
+        ? current
+        : [...current, data.data].sort((left, right) => left.name.localeCompare(right.name)),
+      );
+      setGameFormTagIds((current) => current.includes(data.data.id)
+        ? current
+        : [...current, data.data.id],
+      );
+      setGameTagSearch("");
+    } catch (requestError) {
+      setGameTagCreateError(getErrorMessage(requestError));
+    } finally {
+      setCreatingGameTag(false);
+    }
   }
 
   async function saveArrangement(
@@ -488,6 +551,8 @@ export function Library({ player, onLogout }: LibraryProps) {
     setEditingGame(null);
     setGameFormShelfId(selectedShelfId === "all" ? shelves[0]?.id ?? "" : selectedShelfId);
     setGameFormShelfNumber("1");
+    setGameFormTagIds([]);
+    setGameTagSearch("");
     setGameLevelError("");
     setGameOrientation("vertical");
     setGameStackedOnId("");
@@ -499,6 +564,8 @@ export function Library({ player, onLogout }: LibraryProps) {
     setEditingGame(game);
     setGameFormShelfId(game.shelfId);
     setGameFormShelfNumber(String(game.shelfNumber));
+    setGameFormTagIds(game.tags.map((tag) => tag.id));
+    setGameTagSearch("");
     setGameLevelError("");
     setGameOrientation(game.orientation);
     setGameStackedOnId(game.stackedOnId ?? "");
@@ -511,6 +578,22 @@ export function Library({ player, onLogout }: LibraryProps) {
   const visibleGames = selectedShelf
     ? games.filter((game) => game.shelfId === selectedShelf.id)
     : games;
+  const selectedGameFormTags = gameFormTagIds.flatMap((id) => {
+    const tag = tags.find((item) => item.id === id)
+      ?? editingGame?.tags.find((item) => item.id === id);
+    return tag ? [tag] : [];
+  });
+  const matchingGameFormTags = gameTagSearch.trim()
+    ? tags.filter((tag) =>
+      !gameFormTagIds.includes(tag.id)
+      && tag.name.toLowerCase().includes(gameTagSearch.trim().toLowerCase()),
+    )
+    : [];
+  const visibleGameFormTags = matchingGameFormTags.slice(0, 10);
+  const gameTagCandidate = gameTagSearch.trim().replace(/^#+\s*/, "").toLowerCase();
+  const exactGameTagMatch = gameTagCandidate
+    ? tags.find((tag) => tag.name.toLowerCase() === gameTagCandidate)
+    : undefined;
   const stackTargets = games.filter(
     (game) =>
       game.id !== editingGame?.id &&
@@ -841,6 +924,91 @@ export function Library({ player, onLogout }: LibraryProps) {
               </label>
               <label>Or upload a cover<input name="imageFile" type="file" accept="image/jpeg,image/png,image/webp" /></label>
             </div>
+            <section className="game-form-tags" aria-label="Game tags">
+              <div className="game-form-tags__heading">
+                <span className="field-label">Tags</span>
+                <span>Tag changes are applied when you save the game.</span>
+              </div>
+              {selectedGameFormTags.length ? (
+                <ul className="game-form-tags__selected">
+                  {selectedGameFormTags.map((tag) => (
+                    <li key={tag.id}>
+                      <span>#{tag.name.toLowerCase()}</span>
+                      <Button
+                        aria-label={`Remove ${tag.name.toLowerCase()} from this game`}
+                        onClick={() => setGameFormTagIds((current) => current.filter((id) => id !== tag.id))}
+                        type="button"
+                        variant="quiet"
+                      >
+                        ×
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="game-form-tags__empty">No tags selected.</p>
+              )}
+              <label className="game-form-tags__search">
+                <span className="field-label">Search existing tags</span>
+                <Input
+                  aria-label="Search existing tags for this game"
+                  autoComplete="off"
+                  disabled={creatingGameTag}
+                  onChange={(event) => {
+                    setGameTagSearch(event.target.value);
+                    setGameTagCreateError("");
+                  }}
+                  placeholder="Type a tag name…"
+                  type="search"
+                  value={gameTagSearch}
+                />
+              </label>
+              {visibleGameFormTags.length ? (
+                <ul className="game-form-tags__results" aria-label="Matching tags">
+                  {visibleGameFormTags.map((tag) => (
+                    <li key={tag.id}>
+                      <Button
+                        onClick={() => setGameFormTagIds((current) => [...current, tag.id])}
+                        type="button"
+                        variant="quiet"
+                      >
+                        Add #{tag.name.toLowerCase()}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="game-form-tags__empty" role="status">
+                  {gameTagSearch.trim()
+                    ? "No unassigned tags match that search."
+                    : tags.length === 0
+                      ? "No existing tags are available yet."
+                      : "Start typing to find an existing tag."}
+                </p>
+              )}
+              {matchingGameFormTags.length > visibleGameFormTags.length && (
+                <p className="game-form-tags__empty" role="status">
+                  Showing 10 of {matchingGameFormTags.length} matches. Refine your search to narrow the list.
+                </p>
+              )}
+              {gameTagCandidate && !exactGameTagMatch && (
+                <Button
+                  className="button button--quiet game-form-tags__create"
+                  disabled={creatingGameTag}
+                  onClick={() => void createAndSelectGameTag()}
+                  type="button"
+                >
+                  {creatingGameTag ? "Creating tag…" : `Create “#${gameTagCandidate}” and add`}
+                </Button>
+              )}
+              {gameTagCreateError && (
+                <FeedbackMessage
+                  className="game-form-tags__error"
+                  message={gameTagCreateError}
+                  onDismiss={() => setGameTagCreateError("")}
+                />
+              )}
+            </section>
             <p className="upload-note">JPEG, PNG, or WebP · maximum 8 MB. Choose a URL or upload a file.</p>
             <div className="form-actions"><Button className="button button--quiet" type="button" onClick={() => { setGameFormOpen(false); setEditingGame(null); }}>Cancel</Button><Button className="button button--primary" disabled={restoringGame}>{editingGame ? "Save game" : "Place on the shelf"}</Button></div>
           </form>
