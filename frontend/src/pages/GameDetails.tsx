@@ -1,10 +1,11 @@
-import { Button, ButtonLink, ConfirmationDialog, Eyebrow, FeedbackMessage } from "../components/ui";
+import { Button, ButtonLink, ConfirmationDialog, Eyebrow, FeedbackMessage, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
 import { FormEvent, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { LibraryIcon } from "../components/LibraryIcon";
 import { PlayLogCard } from "../components/PlayLogCard";
+import { ScoreSheetManager } from "../components/ScoreSheetManager";
 import { api, getErrorMessage } from "../lib/api";
 import {
   GameAward,
@@ -621,7 +622,8 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
           </label>
           <label>
             Markdown content
-            <textarea
+            <Textarea
+              className="min-h-[220px] font-mono text-sm leading-relaxed"
               maxLength={100_000}
               onChange={(event) => setDocumentContentDraft(event.target.value)}
               placeholder="Write rules, campaign notes, setup variations, or other game documents in Markdown…"
@@ -731,6 +733,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
 
             <nav className="dossier-index" aria-label="Dossier sections">
               <a aria-current={activeDossierSection === "overview" ? "location" : undefined} href="#overview">Overview</a>
+              <a aria-current={activeDossierSection === "scoring" ? "location" : undefined} href="#scoring">Score sheet</a>
               <a aria-current={activeDossierSection === "ratings-awards" ? "location" : undefined} href="#ratings-awards">Ratings &amp; awards</a>
               <a aria-current={activeDossierSection === "tags" ? "location" : undefined} href="#tags">Tags</a>
               <a aria-current={activeDossierSection === "documents" ? "location" : undefined} href="#documents">Documents</a>
@@ -763,7 +766,8 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                 {descriptionEditing ? (
                   <form className="dossier-description-form" onSubmit={saveDescription}>
                     <label htmlFor="game-description">Short description</label>
-                    <textarea
+                    <Textarea
+                      className="min-h-[100px]"
                       id="game-description"
                       maxLength={500}
                       onChange={(event) => setDescriptionDraft(event.target.value)}
@@ -803,6 +807,8 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                 )}
               </div>
             </section>
+
+            <ScoreSheetManager gameId={game.id} />
 
             <section className="dossier-section game-feedback" id="ratings-awards">
               <div className="dossier-section__heading">
@@ -914,7 +920,8 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                         </div>
                         <label className="game-rating-form__comment">
                           Comment
-                          <textarea
+                          <Textarea
+                            className="min-h-[78px] text-sm leading-relaxed"
                             disabled={ratingBusy}
                             maxLength={2000}
                             onChange={(event) => setRatingDraft((draft) => ({ ...draft, comment: event.target.value }))}

@@ -4,6 +4,13 @@ import { z } from "zod";
 import prisma from "../lib/prisma.js";
 import { emptyClosedGameNightWhere } from "../lib/gameNightCleanup.js";
 import { sendApiError, sendValidationError } from "../lib/http.js";
+import {
+  calculateScore,
+  scoreBreakdownSchema,
+  scoreSheetSnapshotSchema,
+  ScoreBreakdown,
+  ScoreSheetSnapshot,
+} from "../lib/scoreSheet.js";
 
 const router = Router();
 export const idSchema = z.string().uuid();
@@ -13,6 +20,7 @@ export const participantSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   placement: z.number().int().min(1).max(1000).nullable().optional(),
   score: z.number().int().min(-1_000_000_000).max(1_000_000_000).nullable().optional(),
+  scoreBreakdown: scoreBreakdownSchema.optional(),
 }).refine((participant) => Boolean(participant.playerId) !== Boolean(participant.name), {
   message: "Choose an app player or enter a guest name",
 });
@@ -65,6 +73,14 @@ type ResolvedGameReference =
   | { gameId: string; guestGameId: null; kind: "library" }
   | { gameId: null; guestGameId: string; kind: "guest" };
 
+interface ResolvedParticipant {
+  playerId: string | null;
+  displayName: string;
+  placement: number | null;
+  score: number | null;
+  scoreBreakdown: ScoreBreakdown | null;
+}
+
 async function resolveGameReference(
   input: Pick<PlayLogInput, "gameId" | "guestGameName">,
 ): Promise<ResolvedGameReference | null> {
@@ -105,12 +121,7 @@ async function resolveParticipants(participants: ParticipantInput[]) {
   }
 
   const playersById = new Map(players.map((player) => [player.id, player]));
-  const data: {
-    playerId: string | null;
-    displayName: string;
-    placement: number | null;
-    score: number | null;
-  }[] = [];
+  const data: ResolvedParticipant[] = [];
   for (const participant of participants) {
     const displayName = participant.playerId
       ? playersById.get(participant.playerId)?.fullName
@@ -123,9 +134,74 @@ async function resolveParticipants(participants: ParticipantInput[]) {
       displayName,
       placement: participant.placement ?? null,
       score: participant.score ?? null,
+      scoreBreakdown: participant.scoreBreakdown ?? null,
     });
   }
   return { success: true as const, data };
+}
+
+function scoreParticipants(
+  participants: ResolvedParticipant[],
+  inputs: ParticipantInput[],
+  scoreSheet: ScoreSheetSnapshot | null,
+): { success: true; data: ResolvedParticipant[] } | { success: false; error: string } {
+  if (!scoreSheet) {
+    if (participants.some((participant) => participant.scoreBreakdown !== null)) {
+      return { success: false, error: "This game does not have a score sheet" };
+    }
+    return { success: true, data: participants };
+  }
+
+  const scored = participants.map((participant, index) => {
+    const breakdown = inputs[index]?.scoreBreakdown;
+    if (!breakdown) {
+      return { success: false as const, error: "Enter the score breakdown for every player" };
+    }
+    try {
+      const result = calculateScore(scoreSheet, breakdown);
+      return {
+        success: true as const,
+        participant: {
+          ...participant,
+          score: result.score,
+          placement: null,
+          scoreBreakdown: result.breakdown,
+        },
+      };
+    } catch (error) {
+      return {
+        success: false as const,
+        error: error instanceof Error ? error.message : "Invalid score breakdown",
+      };
+    }
+  });
+  const failed = scored.find((result) => !result.success);
+  if (failed && !failed.success) return { success: false, error: failed.error };
+
+  const data: ResolvedParticipant[] = scored.flatMap((result) =>
+    result.success ? [result.participant] : [],
+  );
+  const ranked = data.flatMap((participant, index) =>
+    participant.score === null ? [] : [{ index, score: participant.score }],
+  ).sort((left, right) => right.score - left.score || left.index - right.index);
+  let place = 0;
+  let previousScore: number | undefined;
+  ranked.forEach((entry, index) => {
+    if (index === 0 || entry.score !== previousScore) place = index + 1;
+    data[entry.index]!.placement = place;
+    previousScore = entry.score;
+  });
+  return { success: true, data };
+}
+
+async function getCurrentScoreSheet(gameId: string | null): Promise<ScoreSheetSnapshot | null> {
+  if (!gameId) return null;
+  const game = await prisma.game.findUnique({
+    where: { id: gameId },
+    select: { scoreSheet: true },
+  });
+  if (!game?.scoreSheet) return null;
+  return scoreSheetSnapshotSchema.parse(game.scoreSheet);
 }
 
 function buildWhere(query: PlayLogFilters): Prisma.PlayLogWhereInput {
@@ -278,7 +354,14 @@ router.get("/", async (req: Request, res: Response) => {
           },
           participants: {
             orderBy: { createdAt: "asc" },
-            select: { id: true, playerId: true, displayName: true, placement: true, score: true },
+            select: {
+              id: true,
+              playerId: true,
+              displayName: true,
+              placement: true,
+              score: true,
+              scoreBreakdown: true,
+            },
           },
         },
       }),
@@ -492,6 +575,12 @@ router.post("/", async (req: Request, res: Response) => {
     sendApiError(res, 404, gameId ? "Game not found" : "Guest game name is required");
     return;
   }
+  const scoreSheet = await getCurrentScoreSheet(gameReference.gameId);
+  const scoredParticipants = scoreParticipants(resolved.data, participants, scoreSheet);
+  if (!scoredParticipants.success) {
+    sendApiError(res, 422, scoredParticipants.error);
+    return;
+  }
 
   const playLog = await prisma.playLog.create({
     data: {
@@ -503,7 +592,13 @@ router.post("/", async (req: Request, res: Response) => {
       duration: playLogData.duration ?? null,
       location: playLogData.location || null,
       notes: playLogData.notes || null,
-      participants: { create: resolved.data },
+      scoreSheetSnapshot: scoreSheet ? scoreSheet as Prisma.InputJsonValue : Prisma.DbNull,
+      participants: {
+        create: scoredParticipants.data.map(({ scoreBreakdown, ...participant }) => ({
+          ...participant,
+          scoreBreakdown: scoreBreakdown ? scoreBreakdown as Prisma.InputJsonValue : Prisma.DbNull,
+        })),
+      },
     },
   });
   res.status(201).json({ data: playLog });
@@ -529,7 +624,7 @@ router.put("/:id", async (req: Request, res: Response) => {
         { guestGameId: { not: null } },
       ],
     },
-    select: { id: true },
+    select: { id: true, gameId: true, scoreSheetSnapshot: true },
   });
   if (!existing) {
     sendApiError(res, 404, "Play log not found");
@@ -546,6 +641,16 @@ router.put("/:id", async (req: Request, res: Response) => {
     sendApiError(res, 404, gameId ? "Game not found" : "Guest game name is required");
     return;
   }
+  const scoreSheet = existing.gameId === gameReference.gameId
+    ? existing.scoreSheetSnapshot
+      ? scoreSheetSnapshotSchema.parse(existing.scoreSheetSnapshot)
+      : null
+    : await getCurrentScoreSheet(gameReference.gameId);
+  const scoredParticipants = scoreParticipants(resolved.data, participants, scoreSheet);
+  if (!scoredParticipants.success) {
+    sendApiError(res, 422, scoredParticipants.error);
+    return;
+  }
 
   await prisma.$transaction([
     prisma.playLog.update({
@@ -558,11 +663,16 @@ router.put("/:id", async (req: Request, res: Response) => {
         duration: playLogData.duration ?? null,
         location: playLogData.location || null,
         notes: playLogData.notes || null,
+        scoreSheetSnapshot: scoreSheet ? scoreSheet as Prisma.InputJsonValue : Prisma.DbNull,
       },
     }),
     prisma.playLogParticipant.deleteMany({ where: { playLogId: existing.id } }),
     prisma.playLogParticipant.createMany({
-      data: resolved.data.map((participant) => ({ ...participant, playLogId: existing.id })),
+      data: scoredParticipants.data.map(({ scoreBreakdown, ...participant }) => ({
+        ...participant,
+        playLogId: existing.id,
+        scoreBreakdown: scoreBreakdown ? scoreBreakdown as Prisma.InputJsonValue : Prisma.DbNull,
+      })),
     }),
   ]);
   res.json({ data: { id: existing.id } });

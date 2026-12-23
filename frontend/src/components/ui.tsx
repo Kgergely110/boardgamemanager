@@ -1,17 +1,63 @@
 import type {
   ButtonHTMLAttributes,
   HTMLAttributes,
-  InputHTMLAttributes,
   LabelHTMLAttributes,
   ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
 } from "react";
-import { useEffect, useId } from "react";
+import { forwardRef, useRef } from "react";
 import { Link, type LinkProps } from "react-router-dom";
+import { Button as ShadcnButton, type ButtonProps as ShadcnButtonProps } from "./ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
+export { Input } from "./ui/input";
+export type { InputProps } from "./ui/input";
+export { Select } from "./ui/select";
+export type { SelectProps } from "./ui/select";
+export { Textarea } from "./ui/textarea";
+export type { TextareaProps } from "./ui/textarea";
+import { cn } from "../lib/utils";
 
-type ButtonVariant = "primary" | "quiet" | "danger" | "finish";
+type ButtonVariant =
+  | NonNullable<ShadcnButtonProps["variant"]>
+  | "primary"
+  | "quiet"
+  | "danger";
+type ButtonSize = NonNullable<ShadcnButtonProps["size"]>;
 type FeedbackTone = "error" | "success" | "info";
+
+const legacyButtonVariantClasses = new Set([
+  "button--primary",
+  "button--quiet",
+  "button--danger",
+  "button--finish",
+]);
+
+function getButtonVariant(variant?: ButtonVariant, className?: string): ShadcnButtonProps["variant"] {
+  if (variant === "primary") return "default";
+  if (variant === "quiet") return "outline";
+  if (variant === "danger") return "destructive";
+  if (variant) return variant;
+
+  const legacyVariantClass = className?.split(/\s+/).find((name) => legacyButtonVariantClasses.has(name));
+  switch (legacyVariantClass) {
+    case "button--primary":
+      return "default";
+    case "button--quiet":
+      return "outline";
+    case "button--danger":
+      return "destructive";
+    case "button--finish":
+      return "finish";
+    default:
+      return "unstyled";
+  }
+}
+
+function getButtonClassName(className?: string): string {
+  return cn(
+    "button",
+    className?.split(/\s+/).filter((name) => !legacyButtonVariantClasses.has(name)).join(" "),
+  );
+}
 
 function classNames(...values: Array<string | undefined>): string {
   return values.filter(Boolean).join(" ");
@@ -19,20 +65,38 @@ function classNames(...values: Array<string | undefined>): string {
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
+  size?: ButtonSize;
 }
 
-export function Button({ className, variant, ...props }: ButtonProps) {
-  const variantClass = variant ? `button button--${variant}` : undefined;
-  return <button className={classNames(variantClass, className)} {...props} />;
-}
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+  ({ className, size, variant, ...props }, ref) => (
+    <ShadcnButton
+      className={getButtonClassName(className)}
+      ref={ref}
+      size={size}
+      variant={getButtonVariant(variant, className)}
+      {...props}
+    />
+  ),
+);
+Button.displayName = "Button";
 
 export interface ButtonLinkProps extends LinkProps {
   variant?: ButtonVariant;
+  size?: ButtonSize;
 }
 
-export function ButtonLink({ className, variant, ...props }: ButtonLinkProps) {
-  const variantClass = variant ? `button button--${variant}` : undefined;
-  return <Link className={classNames(variantClass, className)} {...props} />;
+export function ButtonLink({ className, size, variant, ...props }: ButtonLinkProps) {
+  return (
+    <ShadcnButton
+      asChild
+      className={getButtonClassName(className)}
+      size={size}
+      variant={getButtonVariant(variant, className)}
+    >
+      <Link {...props} />
+    </ShadcnButton>
+  );
 }
 
 export interface PanelProps extends HTMLAttributes<HTMLElement> {
@@ -82,24 +146,6 @@ export function Field({ className, label, hint, children, ...props }: FieldProps
   );
 }
 
-export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {}
-
-export function Input({ className, ...props }: InputProps) {
-  return <input className={classNames("ui-control", className)} {...props} />;
-}
-
-export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {}
-
-export function Select({ className, ...props }: SelectProps) {
-  return <select className={classNames("ui-control", className)} {...props} />;
-}
-
-export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {}
-
-export function Textarea({ className, ...props }: TextareaProps) {
-  return <textarea className={classNames("ui-control", className)} {...props} />;
-}
-
 export interface ConfirmationDialogProps {
   title: string;
   description: ReactNode;
@@ -125,59 +171,55 @@ export function ConfirmationDialog({
   onConfirm,
   onCancel,
 }: ConfirmationDialogProps) {
-  const titleId = useId();
-  const descriptionId = useId();
-
-  useEffect(() => {
-    function dismissOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !busy) onCancel();
-    }
-
-    window.addEventListener("keydown", dismissOnEscape);
-    return () => window.removeEventListener("keydown", dismissOnEscape);
-  }, [busy, onCancel]);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
-    <div
-      className="confirmation-dialog-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onCancel();
-      }}
-    >
-      <section
-        aria-describedby={descriptionId}
-        aria-labelledby={titleId}
-        aria-modal="true"
-        className="confirmation-dialog"
+    <Dialog open onOpenChange={(open) => {
+      if (!open && !busy) onCancel();
+    }}>
+      <DialogContent
+        className="max-w-[440px]"
+        onEscapeKeyDown={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          cancelButtonRef.current?.focus();
+        }}
         role="alertdialog"
       >
-        <h2 id={titleId}>{title}</h2>
-        <p id={descriptionId}>{description}</p>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
         {error && (
           <div className="confirmation-dialog__error" role="alert">
             <span>{error}</span>
             {onDismissError && (
-              <Button className="confirmation-dialog__dismiss" onClick={onDismissError} type="button">
+              <Button className="border-current text-[var(--negative-text)]" onClick={onDismissError} size="sm" variant="outline" type="button">
                 Dismiss
               </Button>
             )}
           </div>
         )}
-        <div className="confirmation-dialog__actions">
-          <Button autoFocus className="button button--quiet" disabled={busy} onClick={onCancel} type="button">
+        <DialogFooter className="mt-2">
+          <Button ref={cancelButtonRef} disabled={busy} onClick={onCancel} type="button" variant="quiet">
             {cancelLabel}
           </Button>
           <Button
-            className={`button ${destructive ? "button--danger" : "button--primary"}`}
             disabled={busy}
             onClick={onConfirm}
             type="button"
+            variant={destructive ? "danger" : "primary"}
           >
             {confirmLabel}
           </Button>
-        </div>
-      </section>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

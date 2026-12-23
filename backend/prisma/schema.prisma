@@ -96,6 +96,7 @@ model Game {
   maker       String // publisher/designer
   releaseYear Int?
   description String?
+  scoreSheet  Json?   @db.JsonB
 
   // Physical properties
   imageUrl    String? // URL or file path
@@ -317,6 +318,7 @@ model PlayLog {
   location String?
 
   notes String?
+  scoreSheetSnapshot Json? @db.JsonB
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -389,6 +391,7 @@ model PlayLogParticipant {
   displayName String
 
   score     Int?
+  scoreBreakdown Json? @db.JsonB
   placement Int? // 1st, 2nd, 3rd, etc. - null means unranked
   createdAt DateTime @default(now())
 

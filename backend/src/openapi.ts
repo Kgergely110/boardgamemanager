@@ -58,6 +58,7 @@ import {
   listLoanQuerySchema,
   updateLoanSchema,
 } from "./routes/loans.js";
+import { scoreSheetInputSchema } from "./lib/scoreSheet.js";
 
 extendZodWithOpenApi(z);
 
@@ -181,6 +182,9 @@ const routes: RouteDefinition[] = [
   { method: "post", path: "/api/games/restore", tag: "Games", summary: "Restore an archived game", success: 200, body: restoreGameSchema, errors: [400, 401, 404, 409, 422] },
   { method: "put", path: "/api/games/arrangement", tag: "Games", summary: "Save a shelf arrangement", success: 200, body: arrangementSchema, errors: [400, 401, 409, 422] },
   { method: "get", path: "/api/games/{id}", tag: "Games", summary: "Get a game and its documents", success: 200, params: idParams },
+  { method: "get", path: "/api/games/{gameId}/score-sheet", tag: "Game scoring", summary: "Get a game's score sheet", success: 200, params: gameIdParams },
+  { method: "put", path: "/api/games/{gameId}/score-sheet", tag: "Game scoring", summary: "Create or replace a game's score sheet", success: 200, params: gameIdParams, body: scoreSheetInputSchema, errors: [400, 401, 404, 422] },
+  { method: "delete", path: "/api/games/{gameId}/score-sheet", tag: "Game scoring", summary: "Remove a game's score sheet", success: 204, params: gameIdParams },
   { method: "post", path: "/api/games/{id}/documents", tag: "Game documents", summary: "Add a game document", success: 201, params: idParams, body: createDocumentSchema },
   { method: "patch", path: "/api/games/{id}/documents/{documentId}", tag: "Game documents", summary: "Update a game document", success: 200, params: documentParams, body: updateDocumentSchema },
   { method: "delete", path: "/api/games/{id}/documents/{documentId}", tag: "Game documents", summary: "Delete a game document", success: 204, params: documentParams },

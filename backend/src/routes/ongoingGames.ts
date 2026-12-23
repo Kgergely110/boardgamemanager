@@ -4,6 +4,11 @@ import { z } from "zod";
 import { getElapsedSeconds } from "../lib/ongoingGameTime.js";
 import prisma from "../lib/prisma.js";
 import { sendApiError, sendValidationError } from "../lib/http.js";
+import {
+  calculateScore,
+  scoreBreakdownSchema,
+  scoreSheetSnapshotSchema,
+} from "../lib/scoreSheet.js";
 
 const router = Router();
 export const idSchema = z.string().uuid();
@@ -28,8 +33,9 @@ export const startSchema = z.object({
 export const finishSchema = z.object({
   results: z.array(z.object({
     participantId: idSchema,
-    placement: z.number().int().min(1).max(100).nullable(),
-    score: z.number().int().min(-1_000_000_000).max(1_000_000_000).nullable(),
+    placement: z.number().int().min(1).max(100).nullable().optional(),
+    score: z.number().int().min(-1_000_000_000).max(1_000_000_000).nullable().optional(),
+    scoreBreakdown: scoreBreakdownSchema.optional(),
   })).max(100).optional(),
 });
 
@@ -294,12 +300,76 @@ router.post("/:id/finish", async (req: Request, res: Response) => {
         results.length !== ongoingGame.participants.length ||
         resultIds.size !== results.length ||
         results.some((result) => !participantIds.has(result.participantId) ||
-          (result.placement !== null && result.placement > ongoingGame.participants.length))
+          (result.placement !== null && result.placement !== undefined &&
+            result.placement > ongoingGame.participants.length))
       ) {
         return { kind: "invalid-results" as const };
       }
     }
     const resultsByParticipant = new Map(results?.map((result) => [result.participantId, result]) ?? []);
+    let scoreSheet = null;
+    if (ongoingGame.gameId) {
+      const game = await transaction.game.findUnique({
+        where: { id: ongoingGame.gameId },
+        select: { scoreSheet: true },
+      });
+      if (game?.scoreSheet) {
+        const parsedSheet = scoreSheetSnapshotSchema.safeParse(game.scoreSheet);
+        if (!parsedSheet.success) return { kind: "invalid-score-sheet" as const };
+        scoreSheet = parsedSheet.data;
+      }
+    }
+
+    const finalResults = new Map<string, {
+      placement: number | null;
+      score: number | null;
+      scoreBreakdown: Prisma.InputJsonValue | typeof Prisma.DbNull;
+    }>();
+    if (scoreSheet) {
+      if (!results || results.length !== ongoingGame.participants.length) {
+        return { kind: "invalid-score-sheet" as const };
+      }
+      for (const participant of ongoingGame.participants) {
+        const result = resultsByParticipant.get(participant.id);
+        if (!result?.scoreBreakdown) return { kind: "invalid-score-sheet" as const };
+        try {
+          const scored = calculateScore(scoreSheet, result.scoreBreakdown);
+          finalResults.set(participant.id, {
+            placement: null,
+            score: scored.score,
+            scoreBreakdown: scored.breakdown as Prisma.InputJsonValue,
+          });
+        } catch (error) {
+          if (error instanceof Error) {
+            return { kind: "invalid-score-sheet" as const, message: error.message };
+          }
+          throw error;
+        }
+      }
+      const ranked = [...finalResults.entries()]
+        .flatMap(([participantId, result], index) =>
+          result.score === null ? [] : [{ participantId, index, score: result.score }],
+        )
+        .sort((left, right) => right.score - left.score || left.index - right.index);
+      let placement = 0;
+      let previousScore: number | undefined;
+      ranked.forEach((result, index) => {
+        if (index === 0 || result.score !== previousScore) placement = index + 1;
+        const current = finalResults.get(result.participantId);
+        if (current) current.placement = placement;
+        previousScore = result.score;
+      });
+    } else {
+      for (const participant of ongoingGame.participants) {
+        const result = resultsByParticipant.get(participant.id);
+        if (result?.scoreBreakdown) return { kind: "invalid-score-sheet" as const };
+        finalResults.set(participant.id, {
+          placement: result?.placement ?? null,
+          score: result?.score ?? null,
+          scoreBreakdown: Prisma.DbNull,
+        });
+      }
+    }
 
     const finishedAt = new Date();
     const elapsedSeconds = getElapsedSeconds(ongoingGame, finishedAt);
@@ -315,12 +385,14 @@ router.post("/:id/finish", async (req: Request, res: Response) => {
         playedAt: ongoingGame.startedAt,
         duration,
         location: ongoingGame.location,
+        scoreSheetSnapshot: scoreSheet ? scoreSheet as Prisma.InputJsonValue : Prisma.DbNull,
         participants: {
           create: ongoingGame.participants.map((participant) => ({
             playerId: participant.playerId,
             displayName: participant.displayName,
-            placement: resultsByParticipant.get(participant.id)?.placement ?? null,
-            score: resultsByParticipant.get(participant.id)?.score ?? null,
+            placement: finalResults.get(participant.id)?.placement ?? null,
+            score: finalResults.get(participant.id)?.score ?? null,
+            scoreBreakdown: finalResults.get(participant.id)?.scoreBreakdown ?? Prisma.DbNull,
           })),
         },
       },
@@ -333,6 +405,11 @@ router.post("/:id/finish", async (req: Request, res: Response) => {
   }
   if (result.kind === "invalid-results") {
     sendApiError(res, 422, "Provide exactly one valid result for each player at this table");
+    return;
+  }
+  if (result.kind === "invalid-score-sheet") {
+    sendApiError(res, 422, ("message" in result ? result.message : undefined) ??
+      "Enter a valid score breakdown for every player");
     return;
   }
   res.status(201).json({ data: result.data });

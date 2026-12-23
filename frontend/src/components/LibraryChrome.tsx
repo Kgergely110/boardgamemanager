@@ -4,9 +4,22 @@ import { DevelopmentUserMenu } from "./DevelopmentUserMenu";
 import { LibraryIcon, LibraryMark } from "./LibraryIcon";
 import { ThemePicker } from "./ThemePicker";
 import { Button } from "./ui";
+import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import { Player } from "../types";
 
 export type LibraryNavPage = "library" | "lets-play" | "logs" | "wishlist" | "loans" | "wiki" | "ambience";
+
+function playerInitials(fullName: string): string {
+  const initials = fullName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0] ?? "")
+    .join("")
+    .toLocaleUpperCase();
+  return initials || "?";
+}
 
 interface LibraryRailProps {
   player: Player;
@@ -49,7 +62,10 @@ export function LibraryRail({ player, onLogout, children }: LibraryRailProps) {
         {import.meta.env.DEV && player.isAdmin && <DevelopmentUserMenu player={player} />}
       </div>
       <div className="rail-bottom">
-        <span className="rail-bottom__avatar">{player.fullName.slice(0, 1).toUpperCase()}</span>
+        <Avatar aria-hidden="true" className="rail-bottom__avatar">
+          <AvatarImage alt="" loading="lazy" referrerPolicy="no-referrer" src={player.avatar || undefined} />
+          <AvatarFallback>{playerInitials(player.fullName)}</AvatarFallback>
+        </Avatar>
         <span className="rail-bottom__identity">
           <strong>{player.fullName}</strong>
           <small>Keeper of the collection</small>
