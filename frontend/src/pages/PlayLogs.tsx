@@ -1,5 +1,6 @@
 import { Button, Eyebrow, FeedbackMessage, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
+import { PulsingGridLoader } from "../components/PulsingGridLoader";
 import { FormEvent, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { LibraryIcon } from "../components/LibraryIcon";
@@ -517,7 +518,9 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
         <section className="play-log-statistics" aria-label="Filtered play statistics">
           <div className="play-log-statistics__heading">
             <div><Eyebrow>THE TABLE, IN NUMBERS</Eyebrow><h2>Session statistics</h2></div>
-            <span>{loading ? "Updating…" : `${statistics?.totalSessions ?? 0} matching sessions`}</span>
+            <span>{loading
+              ? <><PulsingGridLoader inline label="" size="xs" /> Updating…</>
+              : `${statistics?.totalSessions ?? 0} matching sessions`}</span>
           </div>
           <div className="play-log-statistics__numbers">
             <article><span>Sessions</span><strong>{statistics?.totalSessions ?? "—"}</strong></article>
@@ -629,10 +632,12 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
         <section className="play-log-archive" aria-labelledby="play-log-archive-title">
           <div className="play-log-archive__heading">
             <div><Eyebrow>THE CHRONICLE</Eyebrow><h2 id="play-log-archive-title">Recorded sessions</h2></div>
-            <span>{pageData ? `${pageData.pagination.total.toLocaleString()} records` : "Loading records…"}</span>
+            <span>{pageData
+              ? `${pageData.pagination.total.toLocaleString()} records`
+              : <><PulsingGridLoader inline label="" size="xs" /> Loading records…</>}</span>
           </div>
           {loading && !pageData ? (
-            <div className="empty-state play-log-empty" role="status" aria-live="polite"><p>Opening the chronicle…</p></div>
+            <div className="empty-state play-log-empty"><PulsingGridLoader label="Opening the chronicle…" size="lg" /></div>
           ) : pageData?.data.length ? (
             <div className={`play-log-list ${loading ? "is-loading" : ""}`} aria-busy={loading}>
               {archiveGroups.map((group) => {
@@ -778,7 +783,7 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
                   ? "Enter the points earned in each category. Totals and places are calculated automatically, with ties sharing a place."
                   : "Places update automatically by score, with the highest total first and ties sharing a place. You can still change places manually for games that score differently."}
               </p>
-              {scoreSheetLoading && <p className="play-log-editor__hint" role="status">Loading this game’s score sheet…</p>}
+              {scoreSheetLoading && <PulsingGridLoader className="play-log-editor__hint" inline label="Loading this game’s score sheet…" size="sm" />}
               {activeScoreSheet && (
                 <p className="play-log-editor__hint">
                   Total = each category × its weight{activeScoreSheet.bonusLabel ? `, plus ${activeScoreSheet.bonusLabel.toLocaleLowerCase()}` : ""}.
@@ -910,7 +915,7 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
             )}
             <div className="play-log-editor__footer">
               <Button className="button button--quiet" disabled={saving} onClick={() => setEditorOpen(false)} type="button">Cancel</Button>
-              <Button className="button button--primary" disabled={saving || scoreSheetLoading} type="submit">{saving ? "Saving…" : editingLog ? "Save changes" : "Record session"}</Button>
+              <Button busy={saving} className="button button--primary" disabled={saving || scoreSheetLoading} type="submit">{saving ? "Saving…" : editingLog ? "Save changes" : "Record session"}</Button>
             </div>
           </form>
         </div>
@@ -927,7 +932,7 @@ export function PlayLogs({ player, onLogout }: { player: AppPlayer; onLogout: ()
             )}
             <div className="play-log-editor__footer">
               <Button className="button button--quiet" disabled={deleting} onClick={() => { setPendingDelete(null); setError(""); }} type="button">Keep session</Button>
-              <Button className="button button--danger" disabled={deleting} onClick={() => void deleteLog()} type="button">{deleting ? "Deleting…" : "Delete session"}</Button>
+              <Button busy={deleting} className="button button--danger" disabled={deleting} onClick={() => void deleteLog()} type="button">{deleting ? "Deleting…" : "Delete session"}</Button>
             </div>
           </section>
         </div>

@@ -1,4 +1,5 @@
 import { Button, Eyebrow, FeedbackMessage, Panel } from "./ui";
+import { PulsingGridLoader } from "./PulsingGridLoader";
 import { Crown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, getErrorMessage } from "../lib/api";
@@ -192,7 +193,7 @@ export function GameNightPanel({ onActiveNightChange }: { onActiveNightChange: (
             </Button>
           )
         ) : (
-          <Button className="button button--primary" disabled={loading || saving} onClick={() => void startNight()} type="button">
+          <Button busy={saving} className="button button--primary" disabled={loading || saving} onClick={() => void startNight()} type="button">
             {saving ? "Starting…" : "Start a game night"}
           </Button>
         )}
@@ -221,7 +222,7 @@ export function GameNightPanel({ onActiveNightChange }: { onActiveNightChange: (
         />
       )}
       {loading && nights.length === 0 ? (
-        <p className="game-night-panel__empty">Opening the scorebook…</p>
+        <PulsingGridLoader className="game-night-panel__empty" label="Opening the scorebook…" size="sm" />
       ) : selectedNight ? (
         <>
           <div className="game-night-panel__meta">
@@ -248,7 +249,7 @@ export function GameNightPanel({ onActiveNightChange }: { onActiveNightChange: (
                 {recap?.games?.length ? <span>{recap.games.length} {recap.games.length === 1 ? "game" : "games"} played</span> : null}
               </header>
               {recapLoading ? (
-                <p className="game-night-recap__empty" role="status">Gathering the evening’s stories…</p>
+                <PulsingGridLoader className="game-night-recap__empty" label="Gathering the evening’s stories…" size="sm" />
               ) : recap?.games?.length ? (
                 <ol className="game-night-recap__games">
                   {recap.games.map((game) => (

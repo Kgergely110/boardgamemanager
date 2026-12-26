@@ -47,6 +47,8 @@ export interface Game {
   shelfId: string;
   shelfNumber: number;
   position: number;
+  expansionOfId?: string | null;
+  expansionOf?: Pick<Game, "id" | "name" | "maker"> | null;
   shelf: {
     id: string;
     name: string;
@@ -154,6 +156,7 @@ export interface WishlistItem {
   acquiredAt: string | null;
   gameId: string | null;
   game: Pick<Game, "id" | "name" | "maker"> | null;
+  expansionOf: Pick<Game, "id" | "name" | "maker" | "shelfId" | "shelfNumber"> | null;
   tags: Tag[];
   addedBy: Pick<Player, "id" | "fullName">;
   interestCount: number;
@@ -171,6 +174,14 @@ export interface GameDocument {
 
 export interface GameDetails extends Game {
   documents: GameDocument[];
+  expansions: Game[];
+  wishlistExpansions: {
+    id: string;
+    title: string;
+    maker: string | null;
+    status: WishlistStatus;
+    priority: WishlistPriority;
+  }[];
 }
 
 export interface AmbienceLink {
@@ -276,6 +287,7 @@ export interface PlayLog {
     name: string;
     tags: Pick<Tag, "id" | "name">[];
   } | null;
+  usedExpansions: Pick<Game, "id" | "name" | "maker">[];
   guestGame: { id: string; name: string } | null;
   gameNight: { id: string; startedAt: string; gameCount: number } | null;
   participants: PlayLogParticipant[];
@@ -303,6 +315,7 @@ export interface OngoingGame {
     tags: Pick<Tag, "id" | "name">[];
     shelf: Pick<Shelf, "id" | "name" | "type">;
   } | null;
+  usedExpansions: Pick<Game, "id" | "name" | "maker">[];
   guestGame: { id: string; name: string } | null;
   participants: { id: string; playerId: string | null; displayName: string }[];
 }

@@ -1,5 +1,6 @@
 import { Button, Eyebrow, FeedbackMessage, Input, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
+import { PulsingGridLoader } from "../components/PulsingGridLoader";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { Link } from "react-router-dom";
@@ -336,7 +337,7 @@ export function Wiki({ player, onLogout }: WikiProps) {
 
         <section className="wiki-categories" aria-live="polite">
           {loading && wiki.categories.length === 0 ? (
-            <div className="empty-state" role="status" aria-live="polite"><p>Opening the field guide…</p></div>
+            <div className="empty-state"><PulsingGridLoader label="Opening the field guide…" size="lg" /></div>
           ) : visibleCategories.length === 0 ? (
             <div className="wiki-empty">
               <Eyebrow>{query.trim() ? "NO MATCHING NOTES" : "A NEW CHAPTER"}</Eyebrow>
@@ -495,7 +496,7 @@ export function Wiki({ player, onLogout }: WikiProps) {
               <Button className="button button--quiet" disabled={saving} onClick={() => setCategoryDraft(null)} type="button">
                 Cancel
               </Button>
-              <Button className="button button--primary" disabled={saving} type="submit">
+              <Button busy={saving} className="button button--primary" disabled={saving} type="submit">
                 {saving ? "Saving…" : categoryDraft.id ? "Save category" : "Create category"}
               </Button>
             </div>
@@ -647,7 +648,7 @@ export function Wiki({ player, onLogout }: WikiProps) {
               <Button className="button button--quiet" disabled={saving} onClick={() => setEntryDraft(null)} type="button">
                 Cancel
               </Button>
-              <Button className="button button--primary" disabled={saving} type="submit">
+              <Button busy={saving} className="button button--primary" disabled={saving} type="submit">
                 {saving ? "Saving…" : entryDraft.id ? "Save entry" : "Create entry"}
               </Button>
             </div>
@@ -678,7 +679,7 @@ export function Wiki({ player, onLogout }: WikiProps) {
               <Button className="button button--quiet" disabled={saving} onClick={() => setPendingDelete(null)} type="button">
                 Keep it
               </Button>
-              <Button className="button sweet-alert__confirm" disabled={saving} onClick={() => void deleteItem()} type="button">
+              <Button busy={saving} className="button sweet-alert__confirm" disabled={saving} onClick={() => void deleteItem()} type="button">
                 {saving ? "Removing…" : "Delete"}
               </Button>
             </div>

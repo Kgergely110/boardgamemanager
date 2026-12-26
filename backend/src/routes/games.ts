@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { Router, Request, Response } from "express";
 import { sendApiError, sendValidationError } from "../lib/http.js";
+import { getInitialGameTagIds } from "../lib/gameTags.js";
 import prisma from "../lib/prisma.js";
 import {
   arrangementSchema,
@@ -14,6 +15,60 @@ import {
 
 const router = Router();
 class WishlistItemAlreadyAcquiredError extends Error {}
+
+router.get("/count", async (_req: Request, res: Response) => {
+  const totalGames = await prisma.game.count({
+    where: { deletedGame: { is: null } },
+  });
+  res.json({ data: { totalGames } });
+});
+
+router.get("/featured", async (_req: Request, res: Response) => {
+  const sampledGames = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+    SELECT g."id"
+    FROM "Game" g
+    WHERE NOT EXISTS (
+      SELECT 1 FROM "DeletedGame" dg WHERE dg."gameId" = g."id"
+    )
+    ORDER BY RANDOM()
+    LIMIT 10
+  `);
+  const games = await prisma.game.findMany({
+    where: {
+      id: { in: sampledGames.map((game) => game.id) },
+      deletedGame: { is: null },
+    },
+    include: {
+      shelf: { select: { id: true, name: true, type: true } },
+      tags: { select: { id: true, name: true, color: true } },
+      expansionOf: { select: { id: true, name: true, maker: true } },
+    },
+  });
+  const gamesById = new Map(games.map((game) => [game.id, game]));
+  res.json({ data: sampledGames.flatMap(({ id }) => {
+    const game = gamesById.get(id);
+    return game ? [game] : [];
+  }) });
+});
+
+async function getExpansionParentIssue(
+  gameId: string | null,
+  expansionOfId: string,
+): Promise<"missing" | "cycle" | null> {
+  let currentId: string | null = expansionOfId;
+  const visited = new Set<string>();
+  while (currentId) {
+    if (currentId === gameId || visited.has(currentId)) return "cycle";
+    visited.add(currentId);
+    const parent: { expansionOfId: string | null } | null = await prisma.game.findFirst({
+      where: { id: currentId, deletedGame: { is: null } },
+      select: { expansionOfId: true },
+    });
+    if (!parent) return "missing";
+    currentId = parent.expansionOfId;
+  }
+  return null;
+}
 
 async function findStackRoot(game: {
   id: string;
@@ -57,6 +112,7 @@ router.get("/", async (req: Request, res: Response) => {
               { name: { contains: q, mode: "insensitive" } },
               { maker: { contains: q, mode: "insensitive" } },
               { tags: { some: { name: { contains: q, mode: "insensitive" } } } },
+              { expansionOf: { is: { name: { contains: q, mode: "insensitive" } } } },
             ],
           }
         : {}),
@@ -65,6 +121,7 @@ router.get("/", async (req: Request, res: Response) => {
     include: {
       shelf: { select: { id: true, name: true, type: true } },
       tags: { select: { id: true, name: true, color: true } },
+      expansionOf: { select: { id: true, name: true, maker: true } },
     },
   });
   res.json({ data: games });
@@ -188,7 +245,13 @@ router.post("/", async (req: Request, res: Response) => {
   const wishlistItem = wishlistItemId
     ? await prisma.wishlistItem.findUnique({
       where: { id: wishlistItemId },
-      select: { id: true, gameId: true, status: true, tags: { select: { id: true } } },
+      select: {
+        id: true,
+        gameId: true,
+        status: true,
+        expansionOfId: true,
+        tags: { select: { id: true } },
+      },
     })
     : null;
   if (wishlistItemId && !wishlistItem) {
@@ -199,6 +262,42 @@ router.post("/", async (req: Request, res: Response) => {
     sendApiError(res, 409, "This wishlist item can no longer be added to the collection");
     return;
   }
+  if (
+    wishlistItem &&
+    gameFieldsToCreate.expansionOfId !== undefined &&
+    (wishlistItem.expansionOfId ?? null) !== gameFieldsToCreate.expansionOfId
+  ) {
+    sendApiError(res, 409, "The wishlist expansion relationship must match the game being added");
+    return;
+  }
+  const expansionOfId = wishlistItem
+    ? wishlistItem.expansionOfId
+    : gameFieldsToCreate.expansionOfId ?? null;
+  if (expansionOfId) {
+    const parentIssue = await getExpansionParentIssue(null, expansionOfId);
+    if (parentIssue === "missing") {
+      sendApiError(res, 404, "The game this expansion belongs to was not found");
+      return;
+    }
+    if (parentIssue === "cycle") {
+      sendApiError(res, 422, "Expansion relationships cannot contain a cycle");
+      return;
+    }
+  }
+  const expansionParent = expansionOfId
+    ? await prisma.game.findFirst({
+      where: { id: expansionOfId, deletedGame: { is: null } },
+      select: { tags: { select: { id: true } } },
+    })
+    : null;
+  if (expansionOfId && !expansionParent) {
+    sendApiError(res, 404, "The game this expansion belongs to was not found");
+    return;
+  }
+  const initialTagIds = getInitialGameTagIds(
+    expansionParent?.tags.map(({ id }) => id) ?? [],
+    wishlistItem?.tags.map(({ id }) => id) ?? [],
+  );
 
   const shelf = await prisma.shelf.findUnique({
     where: { id: gameFieldsToCreate.shelfId },
@@ -270,13 +369,17 @@ router.post("/", async (req: Request, res: Response) => {
       const created = await transaction.game.create({
         data: {
           ...gameFieldsToCreate,
+          expansionOfId: wishlistItem?.expansionOfId ?? gameFieldsToCreate.expansionOfId ?? null,
           position,
-          ...(wishlistItem ? { tags: { connect: wishlistItem.tags } } : {}),
+          ...(initialTagIds.length
+            ? { tags: { connect: initialTagIds.map((id) => ({ id })) } }
+            : {}),
           documents: { create: { title: "Rules", content: "", order: -1 } },
         },
         include: {
           shelf: { select: { id: true, name: true, type: true } },
           tags: { select: { id: true, name: true, color: true } },
+          expansionOf: { select: { id: true, name: true, maker: true } },
         },
       });
       if (wishlistItem) {
@@ -331,11 +434,25 @@ router.post("/restore", async (req: Request, res: Response) => {
   const { deletedGameId, ...gameData } = result.data;
   const archived = await prisma.deletedGame.findUnique({
     where: { id: deletedGameId },
-    include: { game: { select: { id: true } } },
+    include: { game: { select: { id: true, expansionOfId: true } } },
   });
   if (!archived || archived.name.toLocaleLowerCase() !== gameData.name.toLocaleLowerCase()) {
     sendApiError(res, 404, "Matching archived game not found");
     return;
+  }
+  const expansionOfId = gameData.expansionOfId === undefined
+    ? archived.game.expansionOfId
+    : gameData.expansionOfId;
+  if (expansionOfId) {
+    const parentIssue = await getExpansionParentIssue(archived.game.id, expansionOfId);
+    if (parentIssue === "missing") {
+      sendApiError(res, 404, "The game this expansion belongs to was not found");
+      return;
+    }
+    if (parentIssue === "cycle") {
+      sendApiError(res, 422, "Expansion relationships cannot contain a cycle");
+      return;
+    }
   }
 
   const shelf = await prisma.shelf.findUnique({
@@ -395,11 +512,16 @@ router.post("/restore", async (req: Request, res: Response) => {
   const game = await prisma.$transaction(async (transaction) => {
     const restored = await transaction.game.update({
       where: { id: archived.gameId },
-      data: { ...gameData, position },
+      data: { ...gameData, expansionOfId, position },
       include: {
         shelf: { select: { id: true, name: true, type: true } },
         tags: { select: { id: true, name: true, color: true } },
+        expansionOf: { select: { id: true, name: true, maker: true } },
       },
+    });
+    await transaction.wishlistItem.updateMany({
+      where: { gameId: archived.gameId },
+      data: { expansionOfId },
     });
     await transaction.deletedGame.delete({ where: { id: archived.id } });
     return restored;
@@ -525,6 +647,27 @@ router.get("/:id", async (req: Request, res: Response) => {
         },
       },
       tags: { select: { id: true, name: true, color: true } },
+      expansionOf: { select: { id: true, name: true, maker: true } },
+      expansions: {
+        where: { deletedGame: { is: null } },
+        orderBy: [{ shelfId: "asc" }, { shelfNumber: "asc" }, { position: "asc" }, { name: "asc" }],
+        include: {
+          shelf: { select: { id: true, name: true, type: true } },
+          expansionOf: { select: { id: true, name: true, maker: true } },
+          tags: { select: { id: true, name: true, color: true } },
+        },
+      },
+      wishlistExpansions: {
+        where: { status: { in: ["CONSIDERING", "WANTED", "ORDERED"] }, gameId: null },
+        orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          title: true,
+          maker: true,
+          status: true,
+          priority: true,
+        },
+      },
       documents: {
         orderBy: [{ order: "asc" }, { createdAt: "asc" }],
         select: { id: true, title: true, content: true, order: true },
@@ -561,12 +704,24 @@ router.patch("/:id", async (req: Request, res: Response) => {
       maxPlayers: true,
       orientation: true,
       stackedOnId: true,
+      expansionOfId: true,
       _count: { select: { stackedGames: { where: { deletedGame: { is: null } } } } },
     },
   });
   if (!existing) {
     sendApiError(res, 404, "Game not found");
     return;
+  }
+  if (result.data.expansionOfId) {
+    const parentIssue = await getExpansionParentIssue(existing.id, result.data.expansionOfId);
+    if (parentIssue === "missing") {
+      sendApiError(res, 404, "The game this expansion belongs to was not found");
+      return;
+    }
+    if (parentIssue === "cycle") {
+      sendApiError(res, 422, "Expansion relationships cannot contain a cycle");
+      return;
+    }
   }
 
   const minPlayers = result.data.minPlayers ?? existing.minPlayers ?? undefined;
@@ -667,18 +822,28 @@ router.patch("/:id", async (req: Request, res: Response) => {
     }
   }
 
-  const game = await prisma.game.update({
-    where: { id: existing.id },
-    data: {
-      ...result.data,
-      orientation,
-      stackedOnId,
-      ...(position === undefined ? {} : { position }),
-    },
-    include: {
-      shelf: { select: { id: true, name: true, type: true } },
-      tags: { select: { id: true, name: true, color: true } },
-    },
+  const game = await prisma.$transaction(async (transaction) => {
+    const updated = await transaction.game.update({
+      where: { id: existing.id },
+      data: {
+        ...result.data,
+        orientation,
+        stackedOnId,
+        ...(position === undefined ? {} : { position }),
+      },
+      include: {
+        shelf: { select: { id: true, name: true, type: true } },
+        tags: { select: { id: true, name: true, color: true } },
+        expansionOf: { select: { id: true, name: true, maker: true } },
+      },
+    });
+    if (result.data.expansionOfId !== undefined) {
+      await transaction.wishlistItem.updateMany({
+        where: { gameId: existing.id },
+        data: { expansionOfId: result.data.expansionOfId },
+      });
+    }
+    return updated;
   });
   res.json({ data: game });
 });
@@ -704,6 +869,30 @@ router.delete("/:id", async (req: Request, res: Response) => {
   });
   if (!game) {
     sendApiError(res, 404, "Game not found");
+    return;
+  }
+  const [activeExpansion, activeExpansionWishlistItem] = await Promise.all([
+    prisma.game.findFirst({
+      where: { expansionOfId: game.id, deletedGame: { is: null } },
+      select: { id: true, name: true },
+    }),
+    prisma.wishlistItem.findFirst({
+      where: {
+        expansionOfId: game.id,
+        status: { in: ["CONSIDERING", "WANTED", "ORDERED"] },
+        gameId: null,
+      },
+      select: { id: true, title: true },
+    }),
+  ]);
+  if (activeExpansion || activeExpansionWishlistItem) {
+    sendApiError(
+      res,
+      409,
+      activeExpansion
+        ? `Move or unlink “${activeExpansion.name}” before archiving this game`
+        : `Remove or reassign “${activeExpansionWishlistItem?.title}” from the wishlist before archiving this game`,
+    );
     return;
   }
   const stackRoot = await findStackRoot(game);

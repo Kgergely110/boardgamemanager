@@ -1,5 +1,6 @@
 import { Button, ConfirmationDialog, Eyebrow, FeedbackMessage } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
+import { PulsingGridLoader } from "../components/PulsingGridLoader";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ExternalLink, Image as ImageIcon, Music2 } from "lucide-react";
 import { api, getErrorMessage } from "../lib/api";
@@ -366,7 +367,7 @@ export function Ambience({ player, onLogout }: { player: Player; onLogout: () =>
             )}
             <footer className="ambience-editor__footer">
               <Button className="button button--quiet" disabled={saving} onClick={() => setDraft(null)} type="button">Cancel</Button>
-              <Button className="button button--primary" disabled={saving} type="submit">{saving ? "Saving…" : "Save atmosphere"}</Button>
+              <Button busy={saving} className="button button--primary" disabled={saving} type="submit">{saving ? "Saving…" : "Save atmosphere"}</Button>
             </footer>
           </form>
         )}
@@ -377,7 +378,7 @@ export function Ambience({ player, onLogout }: { player: Player; onLogout: () =>
             <span>{sets.length} {sets.length === 1 ? "setup" : "setups"}</span>
           </header>
           {loading && sets.length === 0 ? (
-            <p className="ambience-library__empty">Gathering your soundscapes…</p>
+            <PulsingGridLoader className="ambience-library__loading" label="Gathering your soundscapes…" size="md" />
           ) : sets.length === 0 ? (
             <p className="ambience-library__empty">No atmospheres yet. Create one and connect it to a game, a tag, or both.</p>
           ) : (
@@ -388,7 +389,7 @@ export function Ambience({ player, onLogout }: { player: Player; onLogout: () =>
                     <div><Eyebrow>{set.links.length} {set.links.length === 1 ? "LINK" : "LINKS"}</Eyebrow><h3>{set.name}</h3></div>
                     <div className="ambience-card__actions">
                       <Button className="button button--quiet" onClick={() => editSet(set)} type="button">Edit</Button>
-                      <Button className="ambience-card__delete" disabled={deletingId === set.id} onClick={() => setPendingDelete(set)} type="button">
+                      <Button busy={deletingId === set.id} className="ambience-card__delete" disabled={deletingId === set.id} onClick={() => setPendingDelete(set)} type="button">
                         {deletingId === set.id ? "Removing…" : "Delete"}
                       </Button>
                     </div>

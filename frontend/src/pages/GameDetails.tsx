@@ -1,11 +1,15 @@
-import { Button, ButtonLink, ConfirmationDialog, Eyebrow, FeedbackMessage, Textarea } from "../components/ui";
+import { ArrowRight, HandCoins, PackagePlus } from "lucide-react";
+import { Button, ButtonLink, ConfirmationDialog, Eyebrow, FeedbackMessage, Panel, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
 import { FormEvent, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { LibraryIcon } from "../components/LibraryIcon";
+import { ThreeDCard, ThreeDCardLayer } from "../components/ThreeDCard";
 import { PlayLogCard } from "../components/PlayLogCard";
+import { PulsingGridLoader } from "../components/PulsingGridLoader";
 import { ScoreSheetManager } from "../components/ScoreSheetManager";
+import { TagMultiSelect } from "../components/TagMultiSelect";
 import { TagManagerDialog, type TagManagerChange } from "../components/TagManagerDialog";
 import { api, getErrorMessage } from "../lib/api";
 import {
@@ -118,7 +122,6 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
   const [tagsRevision, setTagsRevision] = useState(0);
   const [tagsLoadError, setTagsLoadError] = useState("");
   const [existingTagSearch, setExistingTagSearch] = useState("");
-  const [newTagName, setNewTagName] = useState("");
   const [tagBusy, setTagBusy] = useState(false);
   const [tagError, setTagError] = useState("");
   const [tagNotice, setTagNotice] = useState("");
@@ -157,10 +160,12 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
   const [awardSaving, setAwardSaving] = useState(false);
 
   useEffect(() => {
+    setActiveDossierSection("overview");
     const sections = Array.from(
       document.querySelectorAll<HTMLElement>(".dossier-main .dossier-section[id]"),
     );
     if (sections.length === 0) return;
+    const dossierIndex = document.querySelector<HTMLElement>(".dossier-index");
 
     let frame = 0;
     let updateScheduled = false;
@@ -170,7 +175,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
       frame = window.requestAnimationFrame(() => {
         updateScheduled = false;
         const atPageBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-        const marker = window.innerHeight * 0.3;
+        const marker = Math.max(72, dossierIndex?.offsetHeight ?? 0);
         const firstSection = sections[0];
         if (!firstSection) return;
         let currentSection = firstSection;
@@ -210,7 +215,6 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
     setTagError("");
     setTagNotice("");
     setExistingTagSearch("");
-    setNewTagName("");
     setDescriptionEditing(false);
     setDescriptionError("");
     setDescriptionNotice("");
@@ -405,23 +409,8 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
     }
   }
 
-  async function createTag(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!gameId || !newTagName.trim()) return;
-
-    const name = newTagName.trim().replace(/^#+\s*/, "").toLowerCase();
-    const existing = availableTags.find((tag) => tag.name === name);
-    if (existing) {
-      setNewTagName("");
-      if (game?.tags.some((tag) => tag.id === existing.id)) {
-        setTagError("");
-        setTagNotice(`“${existing.name.toLowerCase()}” is already on this game.`);
-      } else {
-        await assignTag(existing.id);
-      }
-      return;
-    }
-
+  async function createAndAssignTag(name: string) {
+    if (!gameId || !name || tagBusy) return;
     setTagBusy(true);
     setTagError("");
     setTagNotice("");
@@ -431,11 +420,16 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
         ? current
         : [...current, created.data].sort((a, b) => a.name.localeCompare(b.name)),
       );
+      if (game?.tags.some((tag) => tag.id === created.data.id)) {
+        setExistingTagSearch("");
+        setTagNotice(`“${created.data.name.toLowerCase()}” is already on this game.`);
+        return;
+      }
       const { data: assigned } = await api.post<{ data: Tag[] }>(`/games/${gameId}/tags`, {
         tagId: created.data.id,
       });
       setGame((current) => current ? { ...current, tags: assigned.data } : current);
-      setNewTagName("");
+      setExistingTagSearch("");
       setTagNotice(`“${created.data.name.toLowerCase()}” has been added to this game.`);
     } catch (requestError) {
       setTagError(getErrorMessage(requestError));
@@ -683,7 +677,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
             <Button className="button button--quiet" disabled={documentBusy} onClick={closeDocumentEditor} type="button">
               Cancel
             </Button>
-            <Button className="button button--primary" disabled={documentBusy} type="submit">
+            <Button busy={documentBusy} className="button button--primary" disabled={documentBusy} type="submit">
               {documentBusy ? "Saving…" : documentEditor?.mode === "new" ? "Add document" : "Save document"}
             </Button>
           </div>
@@ -691,14 +685,6 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
       </form>
     );
   }
-
-  const existingTagMatches = existingTagSearch.trim()
-    ? availableTags.filter((tag) =>
-      !game?.tags.some((assigned) => assigned.id === tag.id)
-      && tag.name.toLocaleLowerCase().includes(existingTagSearch.trim().toLocaleLowerCase()),
-    )
-    : [];
-  const matchingExistingTags = existingTagMatches.slice(0, 10);
 
   return (
     <div className="library-shell game-dossier-shell">
@@ -711,7 +697,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
         <LibraryTopbar section="My collection" page="Game details" />
 
         {loading ? (
-          <div className="empty-state dossier-loading" role="status" aria-live="polite"><p>Opening the game dossier…</p></div>
+          <div className="empty-state dossier-loading"><PulsingGridLoader label="Opening the game dossier…" size="lg" /></div>
         ) : error || loadFailed || !game ? (
           <div className="empty-state dossier-loading" role="alert">
             <LibraryIcon name="collection" className="empty-state__ornament" />
@@ -735,15 +721,22 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
           <>
             <Link className="dossier-back" to={backTo}>← Return to the stacks</Link>
             <section className="dossier-hero">
-              <div className={`dossier-cover ${game.imageUrl ? "dossier-cover--image" : ""}`}>
-                {game.imageUrl
-                  ? <img src={game.imageUrl} alt={`${game.name} cover`} />
-                  : <div className="dossier-cover__placeholder"><span>The game library</span><strong>{game.name}</strong><LibraryIcon name="play" className="dossier-cover__symbol" /> </div>}
-              </div>
+              <ThreeDCard className={`dossier-cover ${game.imageUrl ? "dossier-cover--image" : ""}`} maxRotation={12}>
+                <ThreeDCardLayer className="dossier-cover__art">
+                  {game.imageUrl
+                    ? <img src={game.imageUrl} alt={`${game.name} cover`} />
+                    : <div className="dossier-cover__placeholder"><span>The game library</span><strong>{game.name}</strong><LibraryIcon name="play" className="dossier-cover__symbol" /> </div>}
+                </ThreeDCardLayer>
+              </ThreeDCard>
               <div className="dossier-hero__copy">
-                <Eyebrow>GAME DOSSIER · {game.releaseYear ?? "YEAR UNKNOWN"}</Eyebrow>
+                <Eyebrow>{game.expansionOf ? "EXPANSION DOSSIER" : "GAME DOSSIER"} · {game.releaseYear ?? "YEAR UNKNOWN"}</Eyebrow>
                 <h1>{game.name}</h1>
                 <p className="dossier-maker">{game.maker}</p>
+                {game.expansionOf && (
+                  <p className="text-sm text-[var(--muted)]">
+                    Expansion for <Link to={`/games/${game.expansionOf.id}`}>{game.expansionOf.name}</Link>
+                  </p>
+                )}
                 <p className="dossier-location">
                   <span className="dossier-location__icon"><LibraryIcon name="shelf" /></span>
                   {game.shelf.name} <i>·</i> Level {game.shelfNumber}
@@ -764,8 +757,16 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                     <ButtonLink to={`/loans?direction=LENT&q=${encodeURIComponent(game.name)}`} variant="quiet">View loan</ButtonLink>
                   </div>
                 ) : !loanStatusLoading && !loanStatusError ? (
-                  <ButtonLink to={`/loans?lendGame=${encodeURIComponent(game.id)}`} variant="quiet">Lend game</ButtonLink>
-                ) : loanStatusLoading ? <span className="dossier-loan-check" role="status">Checking loan status…</span> : null}
+                  <ButtonLink
+                    className="dossier-loan-action"
+                    to={`/loans?lendGame=${encodeURIComponent(game.id)}`}
+                    variant="primary"
+                  >
+                    <HandCoins aria-hidden="true" className="dossier-loan-action__icon" />
+                    <span>Lend game</span>
+                    <ArrowRight aria-hidden="true" className="dossier-loan-action__arrow" />
+                  </ButtonLink>
+                ) : loanStatusLoading ? <PulsingGridLoader className="dossier-loan-check" inline label="Checking loan status…" size="xs" /> : null}
                 {game.tags.length > 0 && (
                   <div className="dossier-tags" aria-label="Game tags">
                     {game.tags.map((tag) => (
@@ -777,12 +778,21 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
             </section>
 
             <nav className="dossier-index" aria-label="Dossier sections">
-              <a aria-current={activeDossierSection === "overview" ? "location" : undefined} href="#overview">Overview</a>
-              <a aria-current={activeDossierSection === "scoring" ? "location" : undefined} href="#scoring">Score sheet</a>
-              <a aria-current={activeDossierSection === "ratings-awards" ? "location" : undefined} href="#ratings-awards">Ratings &amp; awards</a>
-              <a aria-current={activeDossierSection === "tags" ? "location" : undefined} href="#tags">Tags</a>
-              <a aria-current={activeDossierSection === "documents" ? "location" : undefined} href="#documents">Documents</a>
-              <a aria-current={activeDossierSection === "play-history" ? "location" : undefined} href="#play-history">Play history</a>
+              <a aria-current={activeDossierSection === "overview" ? "location" : undefined} href="#overview" onClick={() => setActiveDossierSection("overview")}>Overview</a>
+              {!game.expansionOf && (
+                <a aria-current={activeDossierSection === "expansions" ? "location" : undefined} href="#expansions" onClick={() => setActiveDossierSection("expansions")}>Expansions</a>
+              )}
+              {!game.expansionOf && (
+                <a aria-current={activeDossierSection === "scoring" ? "location" : undefined} href="#scoring" onClick={() => setActiveDossierSection("scoring")}>Score sheet</a>
+              )}
+              <a aria-current={activeDossierSection === "ratings-awards" ? "location" : undefined} href="#ratings-awards" onClick={() => setActiveDossierSection("ratings-awards")}>Ratings &amp; awards</a>
+              <a aria-current={activeDossierSection === "tags" ? "location" : undefined} href="#tags" onClick={() => setActiveDossierSection("tags")}>Tags</a>
+              {!game.expansionOf && (
+                <a aria-current={activeDossierSection === "documents" ? "location" : undefined} href="#documents" onClick={() => setActiveDossierSection("documents")}>Documents</a>
+              )}
+              <a aria-current={activeDossierSection === "play-history" ? "location" : undefined} href="#play-history" onClick={() => setActiveDossierSection("play-history")}>
+                {game.expansionOf ? "Plays with expansion" : "Play history"}
+              </a>
             </nav>
 
             <section className="dossier-section" id="overview">
@@ -835,7 +845,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                         >
                           Cancel
                         </Button>
-                        <Button className="button button--primary" disabled={descriptionSaving} type="submit">
+                        <Button busy={descriptionSaving} className="button button--primary" disabled={descriptionSaving} type="submit">
                           {descriptionSaving ? "Saving…" : "Save description"}
                         </Button>
                       </div>
@@ -853,7 +863,73 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
               </div>
             </section>
 
-            <ScoreSheetManager gameId={game.id} />
+            {!game.expansionOf && (
+              <section className="dossier-section" id="expansions">
+              <div className="dossier-section__heading">
+                <div>
+                  <Eyebrow>MORE IN THIS BOX FAMILY</Eyebrow>
+                  <h2>Expansions</h2>
+                  <p>{game.expansions.length} owned · {game.wishlistExpansions.length} on the wishlist</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <ButtonLink to={`/?expansionOfId=${game.id}`} variant="quiet">
+                    <PackagePlus aria-hidden="true" />
+                    Add owned expansion
+                  </ButtonLink>
+                  <ButtonLink to={`/wishlist?expansionOfId=${game.id}`} variant="primary">
+                    <PackagePlus aria-hidden="true" />
+                    Add to wishlist
+                  </ButtonLink>
+                </div>
+              </div>
+              {game.expansions.length > 0 ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {game.expansions.map((expansion) => (
+                    <Panel as="article" className="flex min-w-0 flex-col gap-3 p-4" key={expansion.id}>
+                      <Link className="flex min-w-0 items-center gap-4" to={`/games/${expansion.id}`}>
+                        <div className="h-20 w-16 shrink-0 overflow-hidden rounded-md border border-[var(--surface-border)] bg-[var(--surface-muted)]">
+                          {expansion.imageUrl
+                            ? <img alt="" className="h-full w-full object-cover" loading="lazy" src={expansion.imageUrl} />
+                            : <div className="flex h-full items-center justify-center text-[var(--muted)]"><LibraryIcon name="collection" /></div>}
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--rail-accent)]">Owned expansion</span>
+                          <h3 className="mt-1 truncate font-[var(--font-display)] text-lg text-[var(--ink)]">{expansion.name}</h3>
+                          <p className="truncate text-sm text-[var(--muted)]">{expansion.maker}</p>
+                        </div>
+                      </Link>
+                      <p className="text-sm text-[var(--muted)]">
+                        Stored at {expansion.shelf.name} · Level {expansion.shelfNumber}
+                      </p>
+                    </Panel>
+                  ))}
+                </div>
+              ) : (
+                <div className="dossier-coming">
+                  <LibraryIcon name="collection" />
+                  <p>No owned expansions are linked to this game yet.</p>
+                </div>
+              )}
+              {game.wishlistExpansions.length > 0 && (
+                <div className="mt-6">
+                  <h3 className="mb-3 font-[var(--font-display)] text-xl text-[var(--ink)]">On the shared wishlist</h3>
+                  <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {game.wishlistExpansions.map((item) => (
+                      <li className="rounded-lg border border-[var(--surface-border)] bg-[var(--surface)] p-4" key={item.id}>
+                        <span className="font-semibold text-[var(--ink)]">{item.title}</span>
+                        {item.maker && <p className="mt-1 text-sm text-[var(--muted)]">{item.maker}</p>}
+                        <span className="mt-2 inline-flex w-fit rounded-full border border-[var(--surface-border)] bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-semibold tracking-wide text-[var(--rail-accent)]">
+                          {item.status === "ORDERED" ? "On its way" : item.status === "CONSIDERING" ? "Considering" : "Wanted"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              </section>
+            )}
+
+            {!game.expansionOf && <ScoreSheetManager gameId={game.id} />}
 
             <section className="dossier-section game-feedback" id="ratings-awards">
               <div className="dossier-section__heading">
@@ -880,7 +956,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                 <FeedbackMessage className="dossier-tag-message" message={reviewsNotice} onDismiss={() => setReviewsNotice("")} tone="success" />
               )}
               {reviewsLoading ? (
-                <div className="dossier-coming" role="status"><p>Gathering the table’s impressions…</p></div>
+                <div className="dossier-coming"><PulsingGridLoader label="Gathering the table’s impressions…" size="md" /></div>
               ) : gameReviews ? (
                 <>
                   <div className="game-feedback__overview">
@@ -986,7 +1062,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                               Remove my rating
                             </Button>
                           )}
-                          <Button className="button button--primary" disabled={ratingBusy || ratingDraft.overall === 0} type="submit">
+                          <Button busy={ratingBusy} className="button button--primary" disabled={ratingBusy || ratingDraft.overall === 0} type="submit">
                             {ratingBusy ? "Saving…" : gameReviews.myRating ? "Update rating" : "Save rating"}
                           </Button>
                         </div>
@@ -1055,7 +1131,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                             />
                           </label>
                         </div>
-                        <Button className="button button--quiet" disabled={awardSaving} type="submit">
+                        <Button busy={awardSaving} className="button button--quiet" disabled={awardSaving} type="submit">
                           {awardSaving ? "Adding…" : "＋ Add award"}
                         </Button>
                       </form>
@@ -1112,83 +1188,27 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                   Manage tags
                 </Button>
               </div>
-              <div className="dossier-tag-list" aria-label="Assigned tags">
-                {game.tags.map((tag) => (
-                  <span
-                    className="dossier-tag-pill"
-                    key={tag.id}
-                    style={tagStyle(tag.name)}
-                  >
-                    #{tag.name.toLowerCase()}
-                    <Button
-                      aria-label={`Remove ${tag.name.toLowerCase()} from ${game.name}`}
-                      disabled={tagBusy}
-                      onClick={() => setPendingRemoval({ kind: "tag", tag })}
-                      type="button"
-                    >
-                      ×
-                    </Button>
-                  </span>
-                ))}
-                {game.tags.length === 0 && <p className="dossier-tag-empty">No tags have been added to this game yet.</p>}
-              </div>
               <div className="dossier-tag-controls">
-                <div className="dossier-tag-form dossier-tag-search">
-                  <label>
-                    Search existing tags
-                    <input
-                      aria-label="Search existing tags"
-                      autoComplete="off"
-                      disabled={tagBusy}
-                      onChange={(event) => setExistingTagSearch(event.target.value)}
-                      placeholder="Type a tag name…"
-                      type="search"
-                      value={existingTagSearch}
-                    />
-                  </label>
-                  {matchingExistingTags.length ? (
-                    <ul className="dossier-tag-search__results" aria-label="Matching tags">
-                      {matchingExistingTags.map((tag) => (
-                        <li key={tag.id}>
-                          <Button
-                            className="button button--quiet"
-                            disabled={tagBusy}
-                            onClick={() => void assignTag(tag.id)}
-                            type="button"
-                          >
-                            Add #{tag.name.toLowerCase()}
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="dossier-tag-search__empty" role="status">
-                      {existingTagSearch.trim()
-                        ? "No unassigned tags match that search."
-                        : "Start typing to find an existing tag."}
-                    </p>
-                  )}
-                  {existingTagMatches.length > matchingExistingTags.length && (
-                    <p className="dossier-tag-search__empty" role="status">
-                      Showing 10 of {existingTagMatches.length} matches. Refine your search to narrow the list.
-                    </p>
-                  )}
-                </div>
-                <form className="dossier-tag-form" onSubmit={createTag}>
-                  <label>
-                    Create a new tag
-                    <input
-                      maxLength={40}
-                      onChange={(event) => setNewTagName(event.target.value.toLowerCase())}
-                      placeholder="e.g. cooperative"
-                      value={newTagName}
-                    />
-                    <small>The # is added when displayed; enter the name without it.</small>
-                  </label>
-                  <Button className="button button--primary" disabled={tagBusy || !newTagName.trim()} type="submit">
-                    Create &amp; add
-                  </Button>
-                </form>
+                <TagMultiSelect
+                  disabled={tagBusy}
+                  createBusy={tagBusy}
+                  emptyText={availableTags.length === 0 ? "No existing tags are available yet." : "No matching tags."}
+                  id="dossier-tag-search"
+                  label="Search and select tags"
+                  onCreateTag={(name) => void createAndAssignTag(name)}
+                  onQueryChange={(value) => {
+                    setExistingTagSearch(value);
+                    setTagError("");
+                  }}
+                  onToggle={(tag) => {
+                    const assignedTag = game.tags.find((item) => item.id === tag.id);
+                    if (assignedTag) setPendingRemoval({ kind: "tag", tag: assignedTag });
+                    else void assignTag(tag.id);
+                  }}
+                  options={availableTags}
+                  query={existingTagSearch}
+                  selectedTags={game.tags}
+                />
               </div>
               {tagError && (
                 <FeedbackMessage className="dossier-tag-message dossier-tag-message--error" message={tagError} onDismiss={() => setTagError("")} />
@@ -1206,6 +1226,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
               )}
             </section>
 
+            {!game.expansionOf && (
             <section className="dossier-section" id="documents">
               <div className="dossier-section__heading">
                 <Eyebrow>THE ARCHIVE</Eyebrow>
@@ -1329,13 +1350,14 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                 <FeedbackMessage className="dossier-tag-message" message={documentNotice} onDismiss={() => setDocumentNotice("")} tone="success" />
               )}
             </section>
+            )}
 
             <section className="dossier-section" id="play-history">
               <div className="dossier-section__heading">
-                <Eyebrow>TALES FROM THE TABLE</Eyebrow>
-                <h2>Play history</h2>
+                <Eyebrow>{game.expansionOf ? "TALES WITH THIS EXPANSION" : "TALES FROM THE TABLE"}</Eyebrow>
+                <h2>{game.expansionOf ? "Plays using this expansion" : "Play history"}</h2>
                 <ButtonLink to={`/logs?gameId=${game.id}`} variant="primary">
-                  Record a session
+                  {game.expansionOf ? "Record a session with this expansion" : "Record a session"}
                 </ButtonLink>
               </div>
               {playLogsError && (
@@ -1348,7 +1370,7 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
                 />
               )}
               {playLogsLoading && playLogs.length === 0 ? (
-                <div className="dossier-coming" role="status"><p>Opening the table chronicle…</p></div>
+                <div className="dossier-coming"><PulsingGridLoader label="Opening the table chronicle…" size="md" /></div>
               ) : playLogs.length > 0 ? (
                 <div className={`play-log-list ${playLogsLoading ? "is-loading" : ""}`} aria-busy={playLogsLoading}>
                   {playLogs.map((log) => <PlayLogCard key={log.id} log={log} showGame={false} />)}
@@ -1356,7 +1378,9 @@ export function GameDetails({ player, onLogout }: GameDetailsProps) {
               ) : (
                 <div className="dossier-coming">
                   <LibraryIcon name="chronicle" />
-                  <p>No sessions have been recorded for this game yet.</p>
+                  <p>{game.expansionOf
+                    ? "No sessions using this expansion have been recorded yet."
+                    : "No sessions have been recorded for this game yet."}</p>
                   <ButtonLink to={`/logs?gameId=${game.id}`} variant="quiet">Record the first session</ButtonLink>
                 </div>
               )}

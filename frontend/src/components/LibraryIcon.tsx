@@ -1,8 +1,9 @@
-import { Archive, AudioLines, Award, BookText, CircleUserRound, Dices, HandCoins, Heart, LibraryBig, ScrollText, type LucideIcon } from "lucide-react";
+import { Archive, AudioLines, Award, BookText, CircleUserRound, Dices, HandCoins, Heart, House, LibraryBig, Network, ScrollText, type LucideIcon } from "lucide-react";
 
-export type LibraryIconName = "collection" | "shelf" | "chronicle" | "play" | "wiki" | "ambience" | "wishlist" | "loans" | "user" | "award";
+export type LibraryIconName = "collection" | "dashboard" | "shelf" | "chronicle" | "play" | "wiki" | "ambience" | "wishlist" | "loans" | "user" | "award" | "network";
 const iconByName: Record<LibraryIconName, LucideIcon> = {
   collection: LibraryBig,
+  dashboard: House,
   shelf: Archive,
   chronicle: ScrollText,
   play: Dices,
@@ -12,6 +13,7 @@ const iconByName: Record<LibraryIconName, LucideIcon> = {
   loans: HandCoins,
   user: CircleUserRound,
   award: Award,
+  network: Network,
 };
 
 export function LibraryMark({ className }: { className?: string }) {

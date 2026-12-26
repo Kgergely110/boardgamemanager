@@ -1,5 +1,6 @@
 import { Button, ButtonLink, Eyebrow, FeedbackMessage, Input } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
+import { PulsingGridLoader } from "../components/PulsingGridLoader";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -58,6 +59,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
   const [resourcesRevision, setResourcesRevision] = useState(0);
   const [resourceError, setResourceError] = useState("");
   const [choice, setChoice] = useState<GameChoice | null>(null);
+  const [selectedExpansionIds, setSelectedExpansionIds] = useState<string[]>([]);
   const [drawMessage, setDrawMessage] = useState("");
   const [playersAtTable, setPlayersAtTable] = useState("");
   const [maxPlayTime, setMaxPlayTime] = useState("");
@@ -160,7 +162,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
   }, [guestPage, guestQuery, guestRevision]);
 
   const playableGames = useMemo(
-    () => games.filter((game) => !activeLentGameIds.includes(game.id)),
+    () => games.filter((game) => !game.expansionOfId && !activeLentGameIds.includes(game.id)),
     [activeLentGameIds, games],
   );
   const filteredGames = useMemo(() => playableGames.filter((game) => {
@@ -199,9 +201,14 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
   const availableAppPlayers = appPlayers.filter(
     (appPlayer) => !tableParticipants.some((participant) => participant.playerId === appPlayer.id),
   );
+  const gameExpansions = choice?.kind === "library"
+    ? games.filter((game) => game.expansionOfId === choice.game.id)
+    : [];
+  const availableExpansions = gameExpansions.filter((game) => !activeLentGameIds.includes(game.id));
 
   function selectGame(nextChoice: GameChoice) {
     setChoice(nextChoice);
+    setSelectedExpansionIds([]);
     setSetupOpen(false);
     setTableParticipants([]);
     setPlayLocation("");
@@ -212,6 +219,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
 
   function clearGameChoice() {
     setChoice(null);
+    setSelectedExpansionIds([]);
     setSetupOpen(false);
     setTableParticipants([]);
     setPlayLocation("");
@@ -264,6 +272,9 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
     try {
       const { data } = await api.post<{ data: { id: string } }>("/ongoing-games", {
         ...(choice.kind === "library" ? { gameId: choice.game.id } : { guestGameName: choice.game.name }),
+        ...(choice.kind === "library" && selectedExpansionIds.length
+          ? { usedExpansionIds: selectedExpansionIds }
+          : {}),
         participants: tableParticipants.map((participant) => participant.playerId
           ? { playerId: participant.playerId }
           : { name: participant.name }),
@@ -365,6 +376,30 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
                     <span>{choice.game.playTime ? `${choice.game.playTime} min` : "Playtime unknown"}</span>
                     {choice.game.tags.map((tag) => <span key={tag.id}>#{tag.name.toLowerCase()}</span>)}
                   </div>
+                  {gameExpansions.length > 0 && (
+                    <fieldset className="lets-play-expansions">
+                      <legend>Using expansions</legend>
+                      <p>Check any expansions you’ll use for this session.</p>
+                      {availableExpansions.length > 0 ? (
+                        <div className="lets-play-expansions__options">
+                          {availableExpansions.map((expansion) => (
+                            <label key={expansion.id}>
+                              <input
+                                checked={selectedExpansionIds.includes(expansion.id)}
+                                onChange={() => setSelectedExpansionIds((current) => current.includes(expansion.id)
+                                  ? current.filter((id) => id !== expansion.id)
+                                  : [...current, expansion.id])}
+                                type="checkbox"
+                              />
+                              <span>{expansion.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <p>All expansions are currently lent out.</p>
+                      )}
+                    </fieldset>
+                  )}
                 </>
               ) : (
                 <p>{choice.game.borrowedFrom ? `Borrowed from ${choice.game.borrowedFrom}; not part of the collection.` : "This title is not in the library collection."}</p>
@@ -490,12 +525,12 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
             <footer className="lets-play-session-setup__footer">
               <span role="status">
                 {!gameNightReady
-                  ? "Checking the game-night scorebook…"
+                  ? <><PulsingGridLoader inline label="" size="xs" /> Checking the game-night scorebook…</>
                   : canStartSession
                   ? "The table has enough players to start."
                   : `${minimumPlayers - tableParticipants.length} more ${minimumPlayers - tableParticipants.length === 1 ? "player" : "players"} needed to start.`}
               </span>
-              <Button className="button button--primary" disabled={!canStartSession || !gameNightReady || starting} onClick={() => void startSession()} type="button">
+              <Button busy={starting} className="button button--primary" disabled={!canStartSession || !gameNightReady || starting} onClick={() => void startSession()} type="button">
                 {starting ? "Starting…" : "Start game"}
               </Button>
             </footer>
@@ -511,7 +546,9 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
               <div><Eyebrow>THE FULL SHELF</Eyebrow><h2>Surprise us</h2></div>
             </div>
             <p>Draw one game at random from the whole library.</p>
-            <span className="lets-play-panel__count">{resourcesLoading ? "Gathering the collection…" : `${playableGames.length} games in the draw`}</span>
+            <span className="lets-play-panel__count">{resourcesLoading
+              ? <><PulsingGridLoader inline label="" size="xs" /> Gathering the collection…</>
+              : `${playableGames.length} games in the draw`}</span>
             <Button
               className="button button--primary"
               disabled={resourcesLoading || playableGames.length === 0}
@@ -550,7 +587,9 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
               </div>
             </fieldset>
             <div className="lets-play-filter__footer">
-              <span>{resourcesLoading ? "Filtering…" : `${filteredGames.length} matching ${filteredGames.length === 1 ? "game" : "games"}`}</span>
+              <span>{resourcesLoading
+                ? <><PulsingGridLoader inline label="" size="xs" /> Filtering…</>
+                : `${filteredGames.length} matching ${filteredGames.length === 1 ? "game" : "games"}`}</span>
               <Button
                 className="button button--primary"
                 disabled={resourcesLoading || filteredGames.length === 0}
@@ -631,7 +670,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
                 </span>
                 <span className="lets-play-search__count">{matchingLibraryGames.length} found</span>
               </label>
-              {resourcesLoading ? <p className="lets-play-empty">Opening the shelves…</p> : libraryOptions.length ? (
+              {resourcesLoading ? <PulsingGridLoader className="lets-play-empty" label="Opening the shelves…" size="sm" /> : libraryOptions.length ? (
                 <div className="lets-play-options">
                   {libraryOptions.map((game) => (
                     <Button className="lets-play-option" key={game.id} onClick={() => selectGame({ kind: "library", game })} type="button">
@@ -700,7 +739,7 @@ export function LetsPlay({ player, onLogout }: { player: AppPlayer; onLogout: ()
                   }}
                 />
               )}
-              {guestLoading ? <p className="lets-play-empty">Searching guest games…</p> : guestGames?.data.length ? (
+              {guestLoading ? <PulsingGridLoader className="lets-play-empty" label="Searching guest games…" size="sm" /> : guestGames?.data.length ? (
                 <div className="lets-play-options">
                   {guestGames.data.map((game) => (
                     <Button className="lets-play-option" key={game.id} onClick={() => chooseGuest(game)} type="button">

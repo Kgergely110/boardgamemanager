@@ -1,5 +1,6 @@
 import { Button, ButtonLink, Eyebrow, FeedbackMessage } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
+import { PulsingGridLoader } from "../components/PulsingGridLoader";
 import { ScoreAccumulator } from "../components/ScoreAccumulator";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -323,7 +324,7 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
           <FeedbackMessage className="notice notice--error" message={error} onDismiss={() => setError("")} />
         )}
         {loading && !ongoingGame ? (
-          <p className="ongoing-game-loading">Rejoining the table…</p>
+          <PulsingGridLoader className="ongoing-game-loading" label="Rejoining the table…" size="lg" />
         ) : !ongoingGame ? (
           <section className="ongoing-game-missing">
             <Eyebrow>{loadFailed ? "UNABLE TO REJOIN" : "TABLE NOT FOUND"}</Eyebrow>
@@ -357,11 +358,11 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
                 <p>{ongoingGame.pausedAt ? "The clock will stay still until you resume." : "This timer keeps running if you leave the page."}</p>
                 <div className="ongoing-game-clock__actions">
                   {ongoingGame.pausedAt ? (
-                    <Button className="button button--primary" disabled={clockAction !== null} onClick={() => void changeClock("resume")} type="button">
+                    <Button busy={clockAction === "resume"} className="button button--primary" disabled={clockAction !== null} onClick={() => void changeClock("resume")} type="button">
                       {clockAction === "resume" ? "Saving…" : "Resume clock"}
                     </Button>
                   ) : (
-                    <Button className="button button--quiet" disabled={clockAction !== null} onClick={() => void changeClock("pause")} type="button">
+                    <Button busy={clockAction === "pause"} className="button button--quiet" disabled={clockAction !== null} onClick={() => void changeClock("pause")} type="button">
                       {clockAction === "pause" ? "Saving…" : "Pause clock"}
                     </Button>
                   )}
@@ -369,7 +370,7 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
                     Finish game
                   </Button>
                 </div>
-                {clockAction && clockAction !== "finish" && <span className="ongoing-game-clock__saved" role="status">Saving clock state…</span>}
+                {clockAction && clockAction !== "finish" && <PulsingGridLoader className="ongoing-game-clock__saved" inline label="Saving clock state…" size="xs" />}
               </section>
 
               <aside className="ongoing-game-details" aria-label="Game and player details">
@@ -385,6 +386,12 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
                     </dl>
                     {ongoingGame.game.tags.length > 0 && (
                       <div className="ongoing-game-details__tags">{ongoingGame.game.tags.map((tag) => <span key={tag.id}>#{tag.name.toLowerCase()}</span>)}</div>
+                    )}
+                    {ongoingGame.usedExpansions.length > 0 && (
+                      <div className="ongoing-game-details__expansions">
+                        <strong>Using expansions</strong>
+                        <span>{ongoingGame.usedExpansions.map((expansion) => expansion.name).join(", ")}</span>
+                      </div>
                     )}
                   </>
                 )}
@@ -414,7 +421,7 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
                 />
               )}
               {ambienceLoading ? (
-                <p className="ongoing-game-ambience__empty">Finding a fitting atmosphere…</p>
+                <PulsingGridLoader className="ongoing-game-ambience__empty" label="Finding a fitting atmosphere…" size="sm" />
               ) : ambienceSets.length > 0 ? (
                 <div className="ongoing-game-ambience__sets">
                   {ambienceSets.map((set) => {
@@ -481,7 +488,7 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
             <p>{closeoutScoreSheet
               ? "The clock is paused while you enter each category. Weighted totals and places are calculated automatically, with ties sharing a place."
               : "The clock is paused while you enter results. Scores set places automatically (highest total first; ties share a place), and you can adjust places manually. Placement points are 3 for first, 2 for second, and 1 for third."}</p>
-            {scoreSheetLoading && <p role="status">Loading this game’s score sheet…</p>}
+            {scoreSheetLoading && <PulsingGridLoader className="ongoing-game-confirm__loading" label="Loading this game’s score sheet…" size="sm" />}
             {scoreSheetLoadFailed && (
               <Button className="button button--quiet" onClick={() => setScoreSheetRetry((value) => value + 1)} type="button">
                 Retry score sheet
@@ -583,7 +590,7 @@ export function OngoingGame({ player, onLogout }: { player: AppPlayer; onLogout:
             )}
             <div className="ongoing-game-confirm__actions">
               <Button className="button button--quiet" disabled={clockAction === "finish"} onClick={() => void cancelFinish()} type="button">Keep playing</Button>
-              <Button className="button button--finish" disabled={clockAction === "finish" || scoreSheetLoading || scoreSheetLoadFailed} type="submit">
+              <Button busy={clockAction === "finish"} className="button button--finish" disabled={clockAction === "finish" || scoreSheetLoading || scoreSheetLoadFailed} type="submit">
                 {clockAction === "finish" ? "Saving log…" : "Finish & save log"}
               </Button>
             </div>

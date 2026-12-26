@@ -31,6 +31,7 @@ const sharedFields = {
   currency: z.string().regex(/^[A-Z]{3}$/).nullable().optional(),
   notes: z.string().trim().max(4000).nullable().optional(),
   priority: z.enum(priorities).optional(),
+  expansionOfId: idSchema.nullable().optional(),
   tagIds: z.array(z.string().uuid()).max(30).refine(
     (ids) => new Set(ids).size === ids.length,
     "A tag can only be selected once",
@@ -88,6 +89,7 @@ const wishlistItemInclude = (playerId: string) => ({
   tags: { select: { id: true, name: true, color: true } },
   addedBy: { select: { id: true, fullName: true } },
   game: { select: { id: true, name: true, maker: true } },
+  expansionOf: { select: { id: true, name: true, maker: true, shelfId: true, shelfNumber: true } },
   _count: { select: { interests: true } },
   interests: { where: { playerId }, select: { id: true } },
 });
@@ -114,6 +116,14 @@ async function tagIdsExist(tagIds: string[] | undefined): Promise<boolean> {
   if (!tagIds?.length) return true;
   const count = await prisma.tag.count({ where: { id: { in: tagIds } } });
   return count === tagIds.length;
+}
+
+async function expansionParentExists(expansionOfId: string | null | undefined): Promise<boolean> {
+  if (!expansionOfId) return true;
+  return Boolean(await prisma.game.findFirst({
+    where: { id: expansionOfId, deletedGame: { is: null } },
+    select: { id: true },
+  }));
 }
 
 router.get("/", async (req: Request, res: Response) => {
@@ -154,6 +164,7 @@ router.get("/", async (req: Request, res: Response) => {
           { description: { contains: q, mode: "insensitive" } },
           { notes: { contains: q, mode: "insensitive" } },
           { tags: { some: { name: { contains: q, mode: "insensitive" } } } },
+          { expansionOf: { is: { name: { contains: q, mode: "insensitive" } } } },
         ],
       });
     }
@@ -222,6 +233,10 @@ router.post("/", async (req: Request, res: Response) => {
     sendApiError(res, 422, "One or more selected tags no longer exist");
     return;
   }
+  if (!(await expansionParentExists(result.data.expansionOfId))) {
+    sendApiError(res, 404, "The game this expansion belongs to was not found");
+    return;
+  }
 
   const { tagIds, ...fields } = result.data;
   const item = await prisma.wishlistItem.create({
@@ -253,7 +268,14 @@ router.patch("/:id", async (req: Request, res: Response) => {
 
   const existing = await prisma.wishlistItem.findUnique({
     where: { id: id.data },
-    select: { id: true, status: true, minPlayers: true, maxPlayers: true },
+    select: {
+      id: true,
+      status: true,
+      minPlayers: true,
+      maxPlayers: true,
+      gameId: true,
+      expansionOfId: true,
+    },
   });
   if (!existing) {
     sendApiError(res, 404, "Wishlist item not found");
@@ -261,6 +283,14 @@ router.patch("/:id", async (req: Request, res: Response) => {
   }
   if (existing.status === "ACQUIRED" && result.data.status) {
     sendApiError(res, 409, "Acquired games can’t change wishlist status");
+    return;
+  }
+  if (
+    existing.gameId &&
+    result.data.expansionOfId !== undefined &&
+    result.data.expansionOfId !== existing.expansionOfId
+  ) {
+    sendApiError(res, 409, "The expansion relationship cannot be changed after this item is acquired");
     return;
   }
   const minPlayers = result.data.minPlayers === undefined ? existing.minPlayers : result.data.minPlayers;
@@ -273,6 +303,14 @@ router.patch("/:id", async (req: Request, res: Response) => {
   }
   if (!(await tagIdsExist(result.data.tagIds))) {
     sendApiError(res, 422, "One or more selected tags no longer exist");
+    return;
+  }
+  const expansionOfId = result.data.expansionOfId === undefined
+    ? existing.expansionOfId
+    : result.data.expansionOfId;
+  const nextStatus = result.data.status ?? existing.status;
+  if (!(await expansionParentExists(expansionOfId)) && nextStatus !== "ARCHIVED") {
+    sendApiError(res, 404, "The game this expansion belongs to was not found");
     return;
   }
 

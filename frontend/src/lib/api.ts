@@ -1,5 +1,6 @@
 import axios from "axios";
 import type { ApiErrorResponse } from "../types";
+import { beginApiRequest, endApiRequest } from "./apiActivity";
 
 export const api = axios.create({ baseURL: "/api" });
 
@@ -19,8 +20,20 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  beginApiRequest();
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => {
+    endApiRequest();
+    return response;
+  },
+  (error: unknown) => {
+    endApiRequest();
+    return Promise.reject(error);
+  },
+);
 
 function safeServerMessage(value: unknown): string | null {
   if (typeof value !== "string") return null;

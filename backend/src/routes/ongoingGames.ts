@@ -22,12 +22,20 @@ export const participantSchema = z.object({
 
 export const startSchema = z.object({
   gameId: idSchema.optional(),
+  usedExpansionIds: z.array(idSchema).max(100).optional(),
   guestGameName: z.string().trim().min(1).max(120).optional(),
   location: z.string().trim().max(120).nullable().optional(),
   gameNightId: idSchema.nullable().optional(),
   participants: z.array(participantSchema).min(1).max(100),
 }).refine((game) => Boolean(game.gameId) !== Boolean(game.guestGameName), {
   message: "Choose either a library game or a guest game name",
+}).refine((game) => !game.usedExpansionIds?.length || Boolean(game.gameId), {
+  message: "Used expansions require a library game",
+  path: ["usedExpansionIds"],
+}).refine((game) => !game.usedExpansionIds ||
+  new Set(game.usedExpansionIds).size === game.usedExpansionIds.length, {
+  message: "An expansion can only be selected once",
+  path: ["usedExpansionIds"],
 });
 
 export const finishSchema = z.object({
@@ -54,6 +62,7 @@ const ongoingGameInclude = {
       shelf: { select: { id: true, name: true, type: true } },
     },
   },
+  usedExpansions: { select: { id: true, name: true, maker: true } },
   guestGame: { select: { id: true, name: true } },
   participants: {
     orderBy: { createdAt: "asc" },
@@ -84,7 +93,14 @@ router.post("/", async (req: Request, res: Response) => {
     return;
   }
 
-  const { gameId, guestGameName, location, gameNightId, participants } = parsed.data;
+  const {
+    gameId,
+    usedExpansionIds = [],
+    guestGameName,
+    location,
+    gameNightId,
+    participants,
+  } = parsed.data;
   const playerIds = participants.flatMap((participant) => participant.playerId ? [participant.playerId] : []);
   if (new Set(playerIds).size !== playerIds.length) {
     sendApiError(res, 422, "An app player can only be added once");
@@ -107,6 +123,20 @@ router.post("/", async (req: Request, res: Response) => {
     if (!game) {
       sendApiError(res, 404, "Game not found");
       return;
+    }
+    if (usedExpansionIds.length) {
+      const expansions = await prisma.game.findMany({
+        where: {
+          id: { in: usedExpansionIds },
+          expansionOfId: game.id,
+          deletedGame: { is: null },
+        },
+        select: { id: true },
+      });
+      if (expansions.length !== usedExpansionIds.length) {
+        sendApiError(res, 422, "One or more selected expansions do not belong to this game");
+        return;
+      }
     }
   }
 
@@ -168,6 +198,9 @@ router.post("/", async (req: Request, res: Response) => {
         guestGameId,
         gameNightId: gameNightId ?? null,
         location: location?.trim() || null,
+        ...(usedExpansionIds.length
+          ? { usedExpansions: { connect: usedExpansionIds.map((id) => ({ id })) } }
+          : {}),
         participants: { create: participantData },
       },
       include: ongoingGameInclude,
@@ -288,7 +321,10 @@ router.post("/:id/finish", async (req: Request, res: Response) => {
   const result = await prisma.$transaction(async (transaction) => {
     const ongoingGame = await transaction.ongoingGame.findUnique({
       where: { id: id.data },
-      include: { participants: { orderBy: { createdAt: "asc" } } },
+      include: {
+        participants: { orderBy: { createdAt: "asc" } },
+        usedExpansions: { select: { id: true } },
+      },
     });
     if (!ongoingGame) return { kind: "not-found" as const };
 
@@ -382,6 +418,9 @@ router.post("/:id/finish", async (req: Request, res: Response) => {
         gameId: ongoingGame.gameId,
         guestGameId: ongoingGame.guestGameId,
         gameNightId: ongoingGame.gameNightId,
+        ...(ongoingGame.usedExpansions.length
+          ? { usedExpansions: { connect: ongoingGame.usedExpansions.map(({ id }) => ({ id })) } }
+          : {}),
         playedAt: ongoingGame.startedAt,
         duration,
         location: ongoingGame.location,

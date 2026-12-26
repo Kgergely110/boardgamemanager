@@ -109,34 +109,41 @@ model Game {
   playTime   Int? // in minutes
 
   // Location
-  shelfId      String
-  shelf        Shelf        @relation(fields: [shelfId], references: [id], onDelete: Restrict)
-  shelfNumber  Int          @default(1)
-  position     Int // position on shelf
-  stackedOnId  String?
-  stackedOn    Game?        @relation("GameStack", fields: [stackedOnId], references: [id], onDelete: SetNull)
-  stackedGames Game[]       @relation("GameStack")
-  deletedGame  DeletedGame?
+  shelfId       String
+  shelf         Shelf        @relation(fields: [shelfId], references: [id], onDelete: Restrict)
+  shelfNumber   Int          @default(1)
+  position      Int // position on shelf
+  expansionOfId String?
+  expansionOf   Game?        @relation("GameExpansions", fields: [expansionOfId], references: [id], onDelete: Restrict)
+  expansions    Game[]       @relation("GameExpansions")
+  stackedOnId   String?
+  stackedOn     Game?        @relation("GameStack", fields: [stackedOnId], references: [id], onDelete: SetNull)
+  stackedGames  Game[]       @relation("GameStack")
+  deletedGame   DeletedGame?
 
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
-  tags           Tag[]
-  wikiEntries    WikiEntry[]
-  playLogs       PlayLog[]
-  ongoingGames   OngoingGame[]
-  documents      GameDocument[]
-  ratings        GameRating[]
-  awards         GameAward[]
-  loans          Loan[]
-  ambienceSets   AmbienceSet[]  @relation("AmbienceSetGames")
-  wishlistOrigin WishlistItem?  @relation("WishlistAcquiredGame")
+  tags               Tag[]
+  wikiEntries        WikiEntry[]
+  playLogs           PlayLog[]
+  ongoingGames       OngoingGame[]
+  usedInPlayLogs     PlayLog[]      @relation("PlayLogUsedExpansions")
+  usedInOngoingGames OngoingGame[]  @relation("OngoingGameUsedExpansions")
+  documents          GameDocument[]
+  ratings            GameRating[]
+  awards             GameAward[]
+  loans              Loan[]
+  ambienceSets       AmbienceSet[]  @relation("AmbienceSetGames")
+  wishlistOrigin     WishlistItem?  @relation("WishlistAcquiredGame")
+  wishlistExpansions WishlistItem[] @relation("WishlistExpansionParent")
 
   @@index([name])
   @@index([shelfId])
   @@index([maker])
+  @@index([expansionOfId])
   @@index([stackedOnId])
 }
 
@@ -159,6 +166,8 @@ model WishlistItem {
   priority            WishlistPriority   @default(NORMAL)
   addedById           String
   addedBy             Player             @relation("WishlistItemAdder", fields: [addedById], references: [id], onDelete: Restrict)
+  expansionOfId       String?
+  expansionOf         Game?              @relation("WishlistExpansionParent", fields: [expansionOfId], references: [id], onDelete: Restrict)
   tags                Tag[]
   gameId              String?            @unique
   game                Game?              @relation("WishlistAcquiredGame", fields: [gameId], references: [id], onDelete: SetNull)
@@ -170,6 +179,7 @@ model WishlistItem {
   @@index([status, priority, createdAt])
   @@index([title])
   @@index([addedById])
+  @@index([expansionOfId])
 }
 
 model Loan {
@@ -317,14 +327,15 @@ model PlayLog {
   duration Int? // in minutes
   location String?
 
-  notes String?
-  scoreSheetSnapshot Json? @db.JsonB
+  notes              String?
+  scoreSheetSnapshot Json?   @db.JsonB
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
-  participants PlayLogParticipant[]
+  participants   PlayLogParticipant[]
+  usedExpansions Game[]               @relation("PlayLogUsedExpansions")
 
   @@index([gameId])
   @@index([guestGameId])
@@ -360,7 +371,8 @@ model OngoingGame {
   createdAt             DateTime   @default(now())
   updatedAt             DateTime   @updatedAt
 
-  participants OngoingGameParticipant[]
+  participants   OngoingGameParticipant[]
+  usedExpansions Game[]                   @relation("OngoingGameUsedExpansions")
 
   @@index([gameId])
   @@index([guestGameId])
@@ -390,10 +402,10 @@ model PlayLogParticipant {
   player      Player? @relation(fields: [playerId], references: [id], onDelete: SetNull)
   displayName String
 
-  score     Int?
-  scoreBreakdown Json? @db.JsonB
-  placement Int? // 1st, 2nd, 3rd, etc. - null means unranked
-  createdAt DateTime @default(now())
+  score          Int?
+  scoreBreakdown Json?    @db.JsonB
+  placement      Int? // 1st, 2nd, 3rd, etc. - null means unranked
+  createdAt      DateTime @default(now())
 
   @@unique([playLogId, playerId])
   @@index([playLogId])

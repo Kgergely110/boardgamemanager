@@ -1,8 +1,9 @@
 import { Button, ConfirmationDialog, Eyebrow, FeedbackMessage, Input, Select, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
+import { PulsingGridLoader } from "../components/PulsingGridLoader";
 import { Bookmark, Flame, Heart, Sparkles } from "lucide-react";
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { LibraryIcon } from "../components/LibraryIcon";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
 import { api, getErrorMessage } from "../lib/api";
@@ -24,6 +25,7 @@ type WishlistDraft = {
   notes: string;
   status: WishlistStatus;
   priority: WishlistPriority;
+  expansionOfId: string;
   tagIds: string[];
 };
 
@@ -50,6 +52,7 @@ const emptyDraft = (): WishlistDraft => ({
   notes: "",
   status: "WANTED",
   priority: "NORMAL",
+  expansionOfId: "",
   tagIds: [],
 });
 
@@ -116,6 +119,7 @@ function itemToDraft(item: WishlistItem): WishlistDraft {
     notes: item.notes ?? "",
     status: item.status,
     priority: item.priority,
+    expansionOfId: item.expansionOf?.id ?? "",
     tagIds: item.tags.map((tag) => tag.id),
   };
 }
@@ -151,6 +155,7 @@ function WishlistPriorityMark({ priority }: { priority: WishlistPriority }) {
 
 export function Wishlist({ player, onLogout }: { player: Player; onLogout: () => void }) {
   const [items, setItems] = useState<WishlistItem[]>([]);
+  const [games, setGames] = useState<Game[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [shelves, setShelves] = useState<Shelf[]>([]);
   const [filters, setFilters] = useState<WishlistFilters>(initialFilters);
@@ -164,6 +169,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
   const [loadError, setLoadError] = useState("");
   const [tagsError, setTagsError] = useState("");
   const [shelvesError, setShelvesError] = useState("");
+  const [gamesError, setGamesError] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
@@ -183,6 +189,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
   const estimatedPriceInputRef = useRef<HTMLInputElement>(null);
   const priceInputCursorIndex = useRef<number | null>(null);
   const wishlistQueryKeyRef = useRef<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   useLayoutEffect(() => {
     const rawIndex = priceInputCursorIndex.current;
@@ -211,6 +218,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
       setLoadError("");
       setTagsError("");
       setShelvesError("");
+      setGamesError("");
       const params = new URLSearchParams({ page: page.toString(), pageSize: "24", sort: filters.sort });
       if (filters.q.trim()) params.set("q", filters.q.trim());
       if (filters.status) params.set("status", filters.status);
@@ -221,7 +229,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
       if (filters.maxPrice) params.set("maxPriceCents", String(Math.round(Number(filters.maxPrice) * 100)));
       if (filters.priority) params.set("priority", filters.priority);
       try {
-        const [wishlistResult, tagsResult, shelvesResult] = await Promise.allSettled([
+        const [wishlistResult, tagsResult, shelvesResult, gamesResult] = await Promise.allSettled([
           api.get<{
             data: WishlistItem[];
             pagination: { total: number; totalPages: number };
@@ -229,6 +237,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
           }>(`/wishlist?${params}`),
           api.get<{ data: Tag[] }>("/tags"),
           api.get<{ data: Shelf[] }>("/shelves"),
+          api.get<{ data: Game[] }>("/games"),
         ]);
         if (active) {
           if (wishlistResult.status === "fulfilled") {
@@ -243,6 +252,8 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
           else setTagsError(getErrorMessage(tagsResult.reason));
           if (shelvesResult.status === "fulfilled") setShelves(shelvesResult.value.data.data);
           else setShelvesError(getErrorMessage(shelvesResult.reason));
+          if (gamesResult.status === "fulfilled") setGames(gamesResult.value.data.data);
+          else setGamesError(getErrorMessage(gamesResult.reason));
         }
       } catch (requestError) {
         if (active) setLoadError(getErrorMessage(requestError));
@@ -253,6 +264,21 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
     void load();
     return () => { active = false; };
   }, [filters, page, revision]);
+
+  useEffect(() => {
+    const expansionOfId = searchParams.get("expansionOfId");
+    if (!expansionOfId || loading) return;
+    const parentGame = games.find((game) => game.id === expansionOfId);
+    if (!parentGame) {
+      setError("The game this expansion belongs to could not be found in the collection.");
+      setSearchParams({}, { replace: true });
+      return;
+    }
+    setEditingItem(null);
+    setDraft({ ...emptyDraft(), expansionOfId: parentGame.id });
+    setFormError("");
+    setSearchParams({}, { replace: true });
+  }, [games, loading, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!draft && !acquiringItem && !deletingItem) return;
@@ -273,9 +299,9 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
     setFilters((current) => ({ ...current, [field]: value }));
   }
 
-  function openCreateForm() {
+  function openCreateForm(expansionOfId = "") {
     setEditingItem(null);
-    setDraft(emptyDraft());
+    setDraft({ ...emptyDraft(), expansionOfId });
     setFormError("");
   }
 
@@ -320,6 +346,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
       notes: draft.notes.trim() || null,
       ...(!editingItem || editingItem.status !== "ACQUIRED" ? { status: draft.status } : {}),
       priority: draft.priority,
+      expansionOfId: draft.expansionOfId || null,
       tagIds: draft.tagIds,
     };
     try {
@@ -413,8 +440,14 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
   function beginAcquisition(item: WishlistItem) {
     setAcquiringItem(item);
     setAcquireMaker(item.maker ?? "");
-    setAcquireShelfId(shelves[0]?.id ?? "");
-    setAcquireShelfNumber("1");
+    const suggestedShelf = shelves.find((shelf) => shelf.id === item.expansionOf?.shelfId) ?? shelves[0];
+    setAcquireShelfId(suggestedShelf?.id ?? "");
+    setAcquireShelfNumber(
+      item.expansionOf && item.expansionOf.shelfId === suggestedShelf?.id &&
+        item.expansionOf.shelfNumber <= suggestedShelf.shelfCount
+        ? String(item.expansionOf.shelfNumber)
+        : "1",
+    );
     setAcquireError("");
   }
 
@@ -427,6 +460,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
       await api.post<{ data: Game }>("/games", {
         name: acquiringItem.title,
         maker: acquireMaker.trim(),
+        ...(acquiringItem.description ? { description: acquiringItem.description } : {}),
         ...(acquiringItem.releaseYear === null ? {} : { releaseYear: acquiringItem.releaseYear }),
         ...(acquiringItem.minPlayers === null ? {} : { minPlayers: acquiringItem.minPlayers }),
         ...(acquiringItem.maxPlayers === null ? {} : { maxPlayers: acquiringItem.maxPlayers }),
@@ -436,6 +470,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
         shelfId: acquireShelfId,
         shelfNumber: Number(acquireShelfNumber),
         orientation: "vertical",
+        ...(acquiringItem.expansionOf ? { expansionOfId: acquiringItem.expansionOf.id } : {}),
         wishlistItemId: acquiringItem.id,
       });
       setNotice(`“${acquiringItem.title}” has joined the collection. Its tags and wishlist history have been kept.`);
@@ -465,7 +500,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
             <h1>Games to bring home</h1>
             <p>A place for the games you’re curious about, saving for, or already on their way.</p>
           </div>
-          <Button className="button button--primary" onClick={openCreateForm}>
+          <Button className="button button--primary" onClick={() => openCreateForm()}>
             <LibraryIcon name="wishlist" /> Add a game
           </Button>
         </section>
@@ -498,6 +533,13 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
           <FeedbackMessage
             message={`Container choices: ${shelvesError}`}
             onDismiss={() => setShelvesError("")}
+            onRetry={() => setRevision((value) => value + 1)}
+          />
+        )}
+        {gamesError && (
+          <FeedbackMessage
+            message={`Expansion game choices: ${gamesError}`}
+            onDismiss={() => setGamesError("")}
             onRetry={() => setRevision((value) => value + 1)}
           />
         )}
@@ -592,7 +634,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
           </section>
         )}
         {loading ? (
-          <div className="wishlist-empty" role="status">Opening the list…</div>
+          <div className="wishlist-empty"><PulsingGridLoader label="Opening the list…" size="lg" /></div>
         ) : items.length ? (
           <section className="wishlist-cards" aria-label="Wishlist games">
             {items.map((item) => (
@@ -611,6 +653,11 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
                       <WishlistPriorityMark priority={item.priority} />
                       <h2>{item.title}</h2>
                       <p className="wishlist-card__maker">{[item.maker, item.releaseYear].filter(Boolean).join(" · ") || "Maker not recorded"}</p>
+                      {item.expansionOf && (
+                        <p className="mt-1 text-sm text-[var(--muted)]">
+                          Expansion for <Link className="font-semibold text-[var(--ink)] underline-offset-4 hover:underline" to={`/games/${item.expansionOf.id}`}>{item.expansionOf.name}</Link>
+                        </p>
+                      )}
                     </div>
                     {item.status === "ACQUIRED" && item.game && <Link className="wishlist-game-link" to={`/games/${item.game.id}`}>Open game</Link>}
                   </div>
@@ -641,6 +688,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
                       <Button
                         aria-busy={interestSavingIds.has(item.id)}
                         aria-pressed={item.isInterested}
+                        busy={interestSavingIds.has(item.id)}
                         className={`button wishlist-interest-button${item.isInterested ? " wishlist-interest-button--selected" : ""}`}
                         disabled={interestSavingIds.has(item.id)}
                         onClick={() => void toggleInterest(item)}
@@ -671,7 +719,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
             <Eyebrow>A QUIET SHELF</Eyebrow>
             <h2>{filters.status === "ACTIVE" ? "No games match this list yet." : "Nothing here just yet."}</h2>
             <p>Try changing a filter, or add a game the household might enjoy.</p>
-            <Button className="button button--primary" onClick={openCreateForm}>Add a game</Button>
+            <Button className="button button--primary" onClick={() => openCreateForm()}>Add a game</Button>
           </div>
         )}
 
@@ -701,8 +749,12 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
           <form className="wishlist-editor" onSubmit={(event) => void saveItem(event)}>
             <div className="wishlist-editor__heading">
               <div>
-                <Eyebrow>{editingItem ? "UPDATE THE LIST" : "A NEW POSSIBILITY"}</Eyebrow>
-                <DialogTitle>{editingItem ? "Edit wishlist game" : "Add a game to the wishlist"}</DialogTitle>
+                <Eyebrow>{editingItem ? "UPDATE THE LIST" : draft.expansionOfId ? "A NEW PART OF THE COLLECTION" : "A NEW POSSIBILITY"}</Eyebrow>
+                <DialogTitle>
+                  {editingItem
+                    ? editingItem.expansionOf ? "Edit wishlist expansion" : "Edit wishlist game"
+                    : draft.expansionOfId ? "Add an expansion to the wishlist" : "Add a game to the wishlist"}
+                </DialogTitle>
                 <DialogDescription>An asterisk marks required fields; all other details are optional. Everyone can see this shared list.</DialogDescription>
               </div>
               <DialogClose asChild>
@@ -710,7 +762,25 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
               </DialogClose>
             </div>
             <div className="wishlist-editor__fields">
-              <label className="wishlist-field"><span className="field-label">Game title</span><input required maxLength={120} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} /></label>
+              <label className="wishlist-field"><span className="field-label">{draft.expansionOfId ? "Expansion title" : "Game title"}</span><input required maxLength={120} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} /></label>
+              <label className="wishlist-field">
+                <span className="field-label">Expansion of</span>
+                <Select
+                  disabled={Boolean(gamesError) || editingItem?.status === "ACQUIRED"}
+                  value={draft.expansionOfId}
+                  onChange={(event) => updateDraft("expansionOfId", event.target.value)}
+                >
+                  <option value="">Standalone game</option>
+                  {games.map((game) => (
+                    <option key={game.id} value={game.id}>{game.name} · {game.maker}</option>
+                  ))}
+                </Select>
+                <span className="field-note">
+                  {editingItem?.status === "ACQUIRED"
+                    ? "Change this relationship from the game’s collection entry."
+                    : "An expansion gets its own shelf location when collected."}
+                </span>
+              </label>
               <label className="wishlist-field"><span>Maker</span><input maxLength={120} value={draft.maker} onChange={(event) => updateDraft("maker", event.target.value)} /></label>
               <label className="wishlist-field"><span>Release year</span><input type="number" min="1800" max="2200" value={draft.releaseYear} onChange={(event) => updateDraft("releaseYear", event.target.value)} /></label>
               <label className="wishlist-field"><span>Status</span><Select disabled={editingItem?.status === "ACQUIRED"} value={draft.status} onChange={(event) => updateDraft("status", event.target.value)}>{editingItem?.status === "ACQUIRED" && <option value="ACQUIRED">In the collection</option>}<option value="CONSIDERING">Considering</option><option value="WANTED">Wanted</option><option value="ORDERED">Ordered</option>{editingItem?.status === "ARCHIVED" && <option value="ARCHIVED">Archived</option>}</Select></label>
@@ -750,7 +820,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
             )}
             <div className="wishlist-editor__footer">
               <Button className="button button--quiet" type="button" disabled={saving} onClick={() => { setDraft(null); setEditingItem(null); }}>Cancel</Button>
-              <Button className="button button--primary" type="submit" disabled={saving}>{saving ? "Saving…" : editingItem ? "Save changes" : "Add to wishlist"}</Button>
+              <Button busy={saving} className="button button--primary" type="submit" disabled={saving}>{saving ? "Saving…" : editingItem ? "Save changes" : draft.expansionOfId ? "Add expansion to wishlist" : "Add to wishlist"}</Button>
             </div>
           </form>
           </DialogContent>
@@ -784,7 +854,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
             )}
             <div className="wishlist-editor__footer">
               <Button className="button button--quiet" disabled={deleteSaving} onClick={() => setDeletingItem(null)}>Keep archived</Button>
-              <Button className="button button--danger" disabled={deleteSaving} onClick={() => void deleteItem()}>{deleteSaving ? "Removing…" : "Delete permanently"}</Button>
+              <Button busy={deleteSaving} className="button button--danger" disabled={deleteSaving} onClick={() => void deleteItem()}>{deleteSaving ? "Removing…" : "Delete permanently"}</Button>
             </div>
           </section>
         </div>
@@ -799,11 +869,17 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
               <div>
                 <Eyebrow>A PLACE ON THE SHELF</Eyebrow>
                 <h2 id="wishlist-acquire-title">Add “{acquiringItem.title}” to the collection</h2>
-                <p>This creates the game entry, transfers its tags, and marks the wishlist item as acquired.</p>
+                <p>This creates a game entry with its own shelf location, transfers its tags, and marks the wishlist item as acquired.</p>
               </div>
               <Button className="wishlist-close" type="button" aria-label="Close form" disabled={acquireSaving} onClick={() => setAcquiringItem(null)}>×</Button>
             </div>
             <div className="wishlist-editor__fields">
+              {acquiringItem.expansionOf && (
+                <p className="wishlist-field wishlist-field--wide">
+                  Expansion for <Link to={`/games/${acquiringItem.expansionOf.id}`}>{acquiringItem.expansionOf.name}</Link>.
+                  The suggested container is the same as the base game, but you can choose a different place.
+                </p>
+              )}
               <label className="wishlist-field wishlist-field--wide"><span className="field-label">Maker</span><input required maxLength={120} value={acquireMaker} onChange={(event) => setAcquireMaker(event.target.value)} /></label>
               <label className="wishlist-field"><span className="field-label">Container</span>
                 <Select required value={acquireShelfId} onChange={(event) => { setAcquireShelfId(event.target.value); setAcquireShelfNumber("1"); }}>
@@ -823,7 +899,7 @@ export function Wishlist({ player, onLogout }: { player: Player; onLogout: () =>
             )}
             <div className="wishlist-editor__footer">
               <Button className="button button--quiet" type="button" disabled={acquireSaving} onClick={() => setAcquiringItem(null)}>Cancel</Button>
-              <Button className="button button--primary" type="submit" disabled={acquireSaving || !shelves.length}>{acquireSaving ? "Adding…" : "Add to collection"}</Button>
+              <Button busy={acquireSaving} className="button button--primary" type="submit" disabled={acquireSaving || !shelves.length}>{acquireSaving ? "Adding…" : "Add to collection"}</Button>
             </div>
           </form>
         </div>

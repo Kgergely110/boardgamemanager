@@ -184,7 +184,7 @@ export function TagManagerDialog({
                         required
                         value={tagNameDraft}
                       />
-                      <Button disabled={tagSaving} type="submit">{tagSaving ? "Saving…" : "Save name"}</Button>
+                      <Button busy={tagSaving} disabled={tagSaving} type="submit">{tagSaving ? "Saving…" : "Save name"}</Button>
                       <Button
                         disabled={tagSaving}
                         onClick={() => {
@@ -250,6 +250,7 @@ export function TagManagerDialog({
           )}
           <DialogFooter className="tag-manager__footer">
             <Button
+              busy={unusedPreviewLoading}
               disabled={unusedPreviewLoading}
               onClick={() => void previewUnusedTags()}
               type="button"

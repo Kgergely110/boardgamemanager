@@ -1,4 +1,5 @@
 import { Eyebrow, FeedbackMessage, Panel } from "./ui";
+import { PulsingGridLoader } from "./PulsingGridLoader";
 import { Activity, ChevronDown, Clock3, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
@@ -20,7 +21,7 @@ function formattedDate(value: string): string {
 }
 
 export function CollectionPulse({ data, loading, error, onDismiss, onRetry }: CollectionPulseProps) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const maxTagCount = Math.max(1, ...(data?.popularTags.map((tag) => tag.gameCount) ?? []));
 
   return (
@@ -45,7 +46,7 @@ export function CollectionPulse({ data, loading, error, onDismiss, onRetry }: Co
           </span>
         </summary>
         {loading && !data ? (
-          <p className="collection-pulse__status" role="status">Taking the pulse of your collection…</p>
+          <PulsingGridLoader className="collection-pulse__status" label="Taking the pulse of your collection…" size="sm" />
         ) : data ? (
           <div className="collection-pulse__body">
           <div className="collection-pulse__stats">
