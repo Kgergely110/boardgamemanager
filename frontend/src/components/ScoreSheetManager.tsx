@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Button, ConfirmationDialog, Eyebrow, FeedbackMessage } from "./ui";
+import { PulsingGridLoader } from "./PulsingGridLoader";
 import { api, getErrorMessage } from "../lib/api";
 import { createLocalId } from "../lib/localId";
 import { ScoreSheet, ScoreSheetColumn } from "../types";
@@ -142,7 +143,7 @@ export function ScoreSheetManager({ gameId }: { gameId: string }) {
         </div>
 
         {loading ? (
-          <p className="game-score-sheet__empty" role="status">Checking the scorebook…</p>
+          <PulsingGridLoader className="game-score-sheet__empty" label="Checking the scorebook…" size="sm" />
         ) : editing ? (
           <form className="game-score-sheet__editor" onSubmit={(event) => void save(event)}>
             <p>Each total is the sum of category points multiplied by their weights, plus the optional personal bonus.</p>
@@ -182,7 +183,7 @@ export function ScoreSheetManager({ gameId }: { gameId: string }) {
             {error && <FeedbackMessage className="notice notice--error" message={error} onDismiss={() => setError("")} />}
             <div className="game-score-sheet__form-actions">
               <Button className="button button--quiet" disabled={busy} onClick={() => { setEditing(false); setDraft(toDraft(scoreSheet)); setError(""); }} type="button">Cancel</Button>
-              <Button className="button button--primary" disabled={busy} type="submit">{busy ? "Saving…" : "Save score sheet"}</Button>
+              <Button busy={busy} className="button button--primary" disabled={busy} type="submit">{busy ? "Saving…" : "Save score sheet"}</Button>
             </div>
           </form>
         ) : scoreSheet ? (

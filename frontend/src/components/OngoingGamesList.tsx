@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Eyebrow, FeedbackMessage, Panel } from "./ui";
+import { PulsingGridLoader } from "./PulsingGridLoader";
 import { api, getErrorMessage } from "../lib/api";
 import { OngoingGame } from "../types";
 
@@ -39,7 +40,9 @@ export function OngoingGamesList() {
     };
   }, [revision]);
 
-  if (loading && games.length === 0 && !error) return null;
+  if (loading && games.length === 0 && !error) {
+    return <PulsingGridLoader className="ongoing-games-loading" label="Checking for games in progress…" size="sm" />;
+  }
   if (games.length === 0 && !error) return null;
 
   return (
@@ -68,6 +71,9 @@ export function OngoingGamesList() {
             <span className="ongoing-game-card__details">
               <strong>{game.game?.name ?? game.guestGame?.name ?? "Unknown game"}</strong>
               <small>{game.participants.map((participant) => participant.displayName).join(", ")}</small>
+              {game.usedExpansions.length > 0 && (
+                <small>Using {game.usedExpansions.map((expansion) => expansion.name).join(", ")}</small>
+              )}
               <small>
                 Started {new Date(game.startedAt).toLocaleString()}
                 {game.location ? ` · ${game.location}` : ""}

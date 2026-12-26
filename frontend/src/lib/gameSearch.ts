@@ -29,6 +29,7 @@ export function matchesGameSearch(game: Game, query: string): boolean {
   return (
     game.name.toLocaleLowerCase().includes(term) ||
     game.maker.toLocaleLowerCase().includes(term) ||
+    game.expansionOf?.name.toLocaleLowerCase().includes(term) ||
     game.tags.some((tag) => tag.name.toLocaleLowerCase().includes(term))
   );
 }

@@ -57,6 +57,11 @@ export function PlayLogCard({ log, showGame = true, onEdit, onDelete }: PlayLogC
         {log.duration !== null && <span>◷ {log.duration} min</span>}
         {log.location && <span>⌖ {log.location}</span>}
         {log.game?.tags.map((tag) => <span className="play-log-card__tag" key={tag.id}>#{tag.name.toLowerCase()}</span>)}
+        {log.usedExpansions.length > 0 && (
+          <span className="play-log-card__expansions">
+            Using {log.usedExpansions.map((expansion) => expansion.name).join(", ")}
+          </span>
+        )}
       </div>
       <section className="play-log-results" aria-labelledby={`results-${log.id}`}>
         <div className="play-log-results__heading">

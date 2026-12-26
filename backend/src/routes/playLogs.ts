@@ -211,7 +211,14 @@ function buildWhere(query: PlayLogFilters): Prisma.PlayLogWhereInput {
       { guestGameId: { not: null } },
     ],
   };
-  if (query.gameId) where.gameId = query.gameId;
+  if (query.gameId) {
+    where.AND = [{
+      OR: [
+        { gameId: query.gameId },
+        { usedExpansions: { some: { id: query.gameId } } },
+      ],
+    }];
+  }
   if (query.guestGame) {
     where.guestGame = {
       is: { name: { contains: query.guestGame, mode: "insensitive" } },
@@ -258,7 +265,15 @@ function buildStatisticsSqlConditions(query: PlayLogFilters): Prisma.Sql[] {
       OR pl."guestGameId" IS NOT NULL
     )`,
   ];
-  if (query.gameId) conditions.push(Prisma.sql`pl."gameId" = ${query.gameId}`);
+  if (query.gameId) {
+    conditions.push(Prisma.sql`(
+      pl."gameId" = ${query.gameId}
+      OR EXISTS (
+        SELECT 1 FROM "_PlayLogUsedExpansions" used_expansion
+        WHERE used_expansion."A" = ${query.gameId} AND used_expansion."B" = pl."id"
+      )
+    )`);
+  }
   if (query.guestGame) {
     conditions.push(Prisma.sql`EXISTS (
       SELECT 1 FROM "GuestGame" gg
@@ -344,6 +359,7 @@ router.get("/", async (req: Request, res: Response) => {
           game: {
             select: { id: true, name: true, tags: { select: { id: true, name: true } } },
           },
+          usedExpansions: { select: { id: true, name: true, maker: true } },
           guestGame: { select: { id: true, name: true } },
           gameNight: {
             select: {
@@ -624,7 +640,7 @@ router.put("/:id", async (req: Request, res: Response) => {
         { guestGameId: { not: null } },
       ],
     },
-    select: { id: true, gameId: true, scoreSheetSnapshot: true },
+    select: { id: true, gameId: true, scoreSheetSnapshot: true, usedExpansions: { select: { id: true } } },
   });
   if (!existing) {
     sendApiError(res, 404, "Play log not found");
@@ -664,6 +680,7 @@ router.put("/:id", async (req: Request, res: Response) => {
         location: playLogData.location || null,
         notes: playLogData.notes || null,
         scoreSheetSnapshot: scoreSheet ? scoreSheet as Prisma.InputJsonValue : Prisma.DbNull,
+        ...(existing.gameId !== gameReference.gameId ? { usedExpansions: { set: [] } } : {}),
       },
     }),
     prisma.playLogParticipant.deleteMany({ where: { playLogId: existing.id } }),

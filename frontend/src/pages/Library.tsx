@@ -1,10 +1,13 @@
-import { Button, Eyebrow, FeedbackMessage, Input } from "../components/ui";
+import { Button, ConfirmationDialog, Eyebrow, FeedbackMessage, Input } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Bookcase } from "../components/Bookcase";
 import { CollectionPulse } from "../components/CollectionPulse";
+import { GameParentPicker } from "../components/GameParentPicker";
 import { LibraryIcon } from "../components/LibraryIcon";
+import { PulsingGridLoader } from "../components/PulsingGridLoader";
+import { TagMultiSelect } from "../components/TagMultiSelect";
 import { TagManagerDialog, type TagManagerChange } from "../components/TagManagerDialog";
 import { api, getErrorMessage, setAuthToken } from "../lib/api";
 import { matchesGameSearch } from "../lib/gameSearch";
@@ -69,6 +72,7 @@ export function Library({ player, onLogout }: LibraryProps) {
   const [editingGame, setEditingGame] = useState<Game | null>(null);
   const [gameFormShelfId, setGameFormShelfId] = useState("");
   const [gameFormShelfNumber, setGameFormShelfNumber] = useState("1");
+  const [gameFormExpansionOfId, setGameFormExpansionOfId] = useState("");
   const [gameFormTagIds, setGameFormTagIds] = useState<string[]>([]);
   const [gameTagSearch, setGameTagSearch] = useState("");
   const [creatingGameTag, setCreatingGameTag] = useState(false);
@@ -84,6 +88,8 @@ export function Library({ player, onLogout }: LibraryProps) {
   >(null);
   const [deletedGameMatches, setDeletedGameMatches] = useState<DeletedGameMatch[]>([]);
   const [deletedMatchesTruncated, setDeletedMatchesTruncated] = useState(false);
+  const [pendingGameSave, setPendingGameSave] = useState<PendingGameCreation | null>(null);
+  const [savingGame, setSavingGame] = useState(false);
   const [pendingGameCreation, setPendingGameCreation] = useState<PendingGameCreation | null>(null);
   const [restoringGame, setRestoringGame] = useState(false);
   const [arrangingGames, setArrangingGames] = useState(false);
@@ -201,6 +207,29 @@ export function Library({ player, onLogout }: LibraryProps) {
   }, [catalogRevision]);
 
   useEffect(() => {
+    const expansionOfId = new URLSearchParams(location.search).get("expansionOfId");
+    if (!expansionOfId || loadingGames) return;
+    const parentGame = games.find((game) => game.id === expansionOfId);
+    if (!parentGame) {
+      setError("The game this expansion belongs to could not be found in the collection.");
+      navigate(location.pathname, { replace: true });
+      return;
+    }
+    setEditingGame(null);
+    setGameFormShelfId(parentGame.shelfId);
+    setGameFormShelfNumber(String(parentGame.shelfNumber));
+    setGameFormExpansionOfId(parentGame.id);
+    setGameFormTagIds([]);
+    setGameTagSearch("");
+    setGameLevelError("");
+    setGameOrientation("vertical");
+    setGameStackedOnId("");
+    setGameFormOpen(true);
+    setGameRevealToken((token) => token + 1);
+    navigate(location.pathname, { replace: true });
+  }, [games, loadingGames, location.pathname, location.search, navigate]);
+
+  useEffect(() => {
     let active = true;
     if (selectedShelfId !== "all") {
       setCollectionPulse(null);
@@ -282,7 +311,7 @@ export function Library({ player, onLogout }: LibraryProps) {
       }
     }
     const currentTagIds = savedGame.tags.map((tag) => tag.id);
-    const targetTagIds = deletedGameId
+    const targetTagIds = deletedGameId || !editingGame
       ? [...new Set([...currentTagIds, ...tagIds])]
       : tagIds;
     try {
@@ -355,6 +384,7 @@ export function Library({ player, onLogout }: LibraryProps) {
       maker: String(form.get("maker") ?? ""),
       shelfId,
       shelfNumber,
+      expansionOfId: gameFormExpansionOfId || null,
       orientation: gameOrientation,
       stackedOnId: gameOrientation === "stacked" ? gameStackedOnId || null : null,
       releaseYear: optionalNumber(String(form.get("releaseYear") ?? "")),
@@ -366,23 +396,36 @@ export function Library({ player, onLogout }: LibraryProps) {
     if (imageUrl) body.imageUrl = imageUrl;
     else if (editingGame && !imageFile) body.imageUrl = null;
 
+    setPendingGameSave({ body, imageFile, tagIds: gameFormTagIds });
+  }
+
+  async function confirmGameSave() {
+    if (!pendingGameSave || savingGame) return;
+    const pending = pendingGameSave;
+    setSavingGame(true);
+    setError("");
     try {
       if (!editingGame) {
-        const params = new URLSearchParams({ name: String(body.name ?? "") });
+        const params = new URLSearchParams({ name: String(pending.body.name ?? "") });
         const { data } = await api.get<{
           data: DeletedGameMatch[];
           truncated: boolean;
         }>(`/games/deleted-matches?${params.toString()}`);
         if (data.data.length > 0) {
-          setPendingGameCreation({ body, imageFile, tagIds: gameFormTagIds });
+          setPendingGameSave(null);
+          setPendingGameCreation(pending);
           setDeletedGameMatches(data.data);
           setDeletedMatchesTruncated(data.truncated);
           return;
         }
       }
-      await submitGame(body, imageFile, gameFormTagIds);
+      await submitGame(pending.body, pending.imageFile, pending.tagIds);
+      setPendingGameSave(null);
     } catch (requestError) {
+      setPendingGameSave(null);
       setError(getErrorMessage(requestError));
+    } finally {
+      setSavingGame(false);
     }
   }
 
@@ -410,8 +453,7 @@ export function Library({ player, onLogout }: LibraryProps) {
     setCatalogRevision((revision) => revision + 1);
   }
 
-  async function createAndSelectGameTag() {
-    const name = gameTagSearch.trim().replace(/^#+\s*/, "").toLowerCase();
+  async function createAndSelectGameTag(name: string) {
     if (!name || creatingGameTag) return;
 
     setCreatingGameTag(true);
@@ -551,6 +593,7 @@ export function Library({ player, onLogout }: LibraryProps) {
     setEditingGame(null);
     setGameFormShelfId(selectedShelfId === "all" ? shelves[0]?.id ?? "" : selectedShelfId);
     setGameFormShelfNumber("1");
+    setGameFormExpansionOfId("");
     setGameFormTagIds([]);
     setGameTagSearch("");
     setGameLevelError("");
@@ -564,6 +607,7 @@ export function Library({ player, onLogout }: LibraryProps) {
     setEditingGame(game);
     setGameFormShelfId(game.shelfId);
     setGameFormShelfNumber(String(game.shelfNumber));
+    setGameFormExpansionOfId(game.expansionOfId ?? "");
     setGameFormTagIds(game.tags.map((tag) => tag.id));
     setGameTagSearch("");
     setGameLevelError("");
@@ -583,17 +627,6 @@ export function Library({ player, onLogout }: LibraryProps) {
       ?? editingGame?.tags.find((item) => item.id === id);
     return tag ? [tag] : [];
   });
-  const matchingGameFormTags = gameTagSearch.trim()
-    ? tags.filter((tag) =>
-      !gameFormTagIds.includes(tag.id)
-      && tag.name.toLowerCase().includes(gameTagSearch.trim().toLowerCase()),
-    )
-    : [];
-  const visibleGameFormTags = matchingGameFormTags.slice(0, 10);
-  const gameTagCandidate = gameTagSearch.trim().replace(/^#+\s*/, "").toLowerCase();
-  const exactGameTagMatch = gameTagCandidate
-    ? tags.find((tag) => tag.name.toLowerCase() === gameTagCandidate)
-    : undefined;
   const stackTargets = games.filter(
     (game) =>
       game.id !== editingGame?.id &&
@@ -612,7 +645,9 @@ export function Library({ player, onLogout }: LibraryProps) {
           activePage="library"
           collectionNavigation={
             <>
-              <span className="rail-label">Your collection</span>
+              <div className="rail-group__heading">
+                <span className="rail-label">My collection</span>
+              </div>
                       <nav className="shelf-nav" aria-label="Browse containers">
                         <div className="shelf-nav__branch-wrap">
                           <div className="shelf-nav__branch">
@@ -831,12 +866,18 @@ export function Library({ player, onLogout }: LibraryProps) {
         {gameFormOpen && (
           <form className="inline-form game-form" key={editingGame?.id ?? "new-game"} onSubmit={saveGame} ref={gameFormRef}>
             <div className="form-heading">
-              <Eyebrow>{editingGame ? "UPDATE ITS CATALOGUE ENTRY" : "GIVE IT A HOME"}</Eyebrow>
-              <h2>{editingGame ? "Edit board game" : "Add a board game"}</h2>
+              <Eyebrow>{editingGame ? "UPDATE ITS CATALOGUE ENTRY" : gameFormExpansionOfId ? "A NEW PART OF THE COLLECTION" : "GIVE IT A HOME"}</Eyebrow>
+              <h2>{editingGame ? "Edit board game" : gameFormExpansionOfId ? "Add an expansion" : "Add a board game"}</h2>
             </div>
             <div className="form-grid">
               <label><span className="field-label">Game title</span><input name="name" maxLength={120} defaultValue={editingGame?.name} required placeholder="The name on the box" /></label>
               <label><span className="field-label">Publisher or designer</span><input name="maker" maxLength={120} defaultValue={editingGame?.maker} required /></label>
+              <GameParentPicker
+                games={games.filter((game) => game.id !== editingGame?.id)}
+                id="expansionOfId"
+                onChange={setGameFormExpansionOfId}
+                value={gameFormExpansionOfId}
+              />
               <label><span className="field-label">Container</span>
                 <select
                   name="shelfId"
@@ -929,78 +970,24 @@ export function Library({ player, onLogout }: LibraryProps) {
                 <span className="field-label">Tags</span>
                 <span>Tag changes are applied when you save the game.</span>
               </div>
-              {selectedGameFormTags.length ? (
-                <ul className="game-form-tags__selected">
-                  {selectedGameFormTags.map((tag) => (
-                    <li key={tag.id}>
-                      <span>#{tag.name.toLowerCase()}</span>
-                      <Button
-                        aria-label={`Remove ${tag.name.toLowerCase()} from this game`}
-                        onClick={() => setGameFormTagIds((current) => current.filter((id) => id !== tag.id))}
-                        type="button"
-                        variant="quiet"
-                      >
-                        ×
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="game-form-tags__empty">No tags selected.</p>
-              )}
-              <label className="game-form-tags__search">
-                <span className="field-label">Search existing tags</span>
-                <Input
-                  aria-label="Search existing tags for this game"
-                  autoComplete="off"
-                  disabled={creatingGameTag}
-                  onChange={(event) => {
-                    setGameTagSearch(event.target.value);
-                    setGameTagCreateError("");
-                  }}
-                  placeholder="Type a tag name…"
-                  type="search"
-                  value={gameTagSearch}
-                />
-              </label>
-              {visibleGameFormTags.length ? (
-                <ul className="game-form-tags__results" aria-label="Matching tags">
-                  {visibleGameFormTags.map((tag) => (
-                    <li key={tag.id}>
-                      <Button
-                        onClick={() => setGameFormTagIds((current) => [...current, tag.id])}
-                        type="button"
-                        variant="quiet"
-                      >
-                        Add #{tag.name.toLowerCase()}
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="game-form-tags__empty" role="status">
-                  {gameTagSearch.trim()
-                    ? "No unassigned tags match that search."
-                    : tags.length === 0
-                      ? "No existing tags are available yet."
-                      : "Start typing to find an existing tag."}
-                </p>
-              )}
-              {matchingGameFormTags.length > visibleGameFormTags.length && (
-                <p className="game-form-tags__empty" role="status">
-                  Showing 10 of {matchingGameFormTags.length} matches. Refine your search to narrow the list.
-                </p>
-              )}
-              {gameTagCandidate && !exactGameTagMatch && (
-                <Button
-                  className="button button--quiet game-form-tags__create"
-                  disabled={creatingGameTag}
-                  onClick={() => void createAndSelectGameTag()}
-                  type="button"
-                >
-                  {creatingGameTag ? "Creating tag…" : `Create “#${gameTagCandidate}” and add`}
-                </Button>
-              )}
+              <TagMultiSelect
+                disabled={creatingGameTag}
+                emptyText={tags.length === 0 ? "No existing tags are available yet." : "No matching tags."}
+                id="game-form-tag-search"
+                label="Search and select tags"
+                onCreateTag={(name) => void createAndSelectGameTag(name)}
+                onQueryChange={(value) => {
+                  setGameTagSearch(value);
+                  setGameTagCreateError("");
+                }}
+                onToggle={(tag) => setGameFormTagIds((current) => current.includes(tag.id)
+                  ? current.filter((id) => id !== tag.id)
+                  : [...current, tag.id])}
+                options={tags}
+                query={gameTagSearch}
+                selectedTags={selectedGameFormTags}
+                createBusy={creatingGameTag}
+              />
               {gameTagCreateError && (
                 <FeedbackMessage
                   className="game-form-tags__error"
@@ -1031,7 +1018,7 @@ export function Library({ player, onLogout }: LibraryProps) {
           </div>
 
           {loadingGames ? (
-            <div className="empty-state" role="status" aria-live="polite"><p>Turning the catalogue pages…</p></div>
+            <div className="empty-state"><PulsingGridLoader label="Turning the catalogue pages…" size="lg" /></div>
           ) : shelves.length > 0 && (visibleGames.length > 0 || !query) ? (
             <div className={`bookcase-list ${selectedShelf ? "bookcase-list--single" : ""}`}>
               {visibleShelves.map((shelf) => (
@@ -1101,6 +1088,7 @@ export function Library({ player, onLogout }: LibraryProps) {
                 Keep it
               </Button>
               <Button
+                busy={isDeleting}
                 className="button sweet-alert__confirm"
                 disabled={isDeleting}
                 onClick={() => void confirmDelete()}
@@ -1111,6 +1099,22 @@ export function Library({ player, onLogout }: LibraryProps) {
             </div>
           </section>
         </div>
+      )}
+      {pendingGameSave && (
+        <ConfirmationDialog
+          busy={savingGame}
+          cancelLabel="Back to editing"
+          confirmLabel={savingGame ? "Saving…" : editingGame ? "Save changes" : "Add game"}
+          destructive={false}
+          description={editingGame
+            ? `Save changes to “${String(pendingGameSave.body.name ?? "")}” and apply its selected tags?`
+            : `Add “${String(pendingGameSave.body.name ?? "")}” to your collection with the selected tags?`}
+          onCancel={() => {
+            if (!savingGame) setPendingGameSave(null);
+          }}
+          onConfirm={() => void confirmGameSave()}
+          title={editingGame ? "Confirm game changes" : "Confirm new game"}
+        />
       )}
       {pendingGameCreation && (
         <div className="sweet-alert-backdrop">

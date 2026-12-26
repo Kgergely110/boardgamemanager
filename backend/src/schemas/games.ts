@@ -34,6 +34,7 @@ const gameFields = {
   playTime: z.number().int().min(1).max(10000).optional(),
   shelfId: gameIdSchema,
   shelfNumber: z.number().int().min(1).max(100).default(1),
+  expansionOfId: gameIdSchema.nullable().optional(),
   orientation: z.enum(["vertical", "horizontal", "flat", "stacked"]).default("vertical"),
   stackedOnId: gameIdSchema.nullable().optional(),
   imageUrl: imageUrlSchema.optional(),

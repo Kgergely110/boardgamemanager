@@ -140,7 +140,7 @@ export function DevelopmentUserMenu({ player }: DevelopmentUserMenuProps) {
               <Button className="button button--quiet" disabled={isSaving} onClick={close} type="button">
                 Cancel
               </Button>
-              <Button className="button button--primary" disabled={isSaving} type="submit">
+              <Button busy={isSaving} className="button button--primary" disabled={isSaving} type="submit">
                 {isSaving ? "Creating…" : "Create user"}
               </Button>
             </div>

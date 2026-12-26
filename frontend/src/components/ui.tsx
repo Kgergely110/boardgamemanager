@@ -6,6 +6,7 @@ import type {
 } from "react";
 import { forwardRef, useRef } from "react";
 import { Link, type LinkProps } from "react-router-dom";
+import { PulsingGridLoader } from "./PulsingGridLoader";
 import { Button as ShadcnButton, type ButtonProps as ShadcnButtonProps } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 export { Input } from "./ui/input";
@@ -66,17 +67,22 @@ function classNames(...values: Array<string | undefined>): string {
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  busy?: boolean;
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, size, variant, ...props }, ref) => (
+  ({ busy = false, children, className, size, variant, ...props }, ref) => (
     <ShadcnButton
+      {...props}
+      aria-busy={busy || props["aria-busy"] || undefined}
       className={getButtonClassName(className)}
       ref={ref}
       size={size}
       variant={getButtonVariant(variant, className)}
-      {...props}
-    />
+    >
+      {busy && <PulsingGridLoader inline label="" size="xs" />}
+      {children}
+    </ShadcnButton>
   ),
 );
 Button.displayName = "Button";
@@ -210,6 +216,7 @@ export function ConfirmationDialog({
             {cancelLabel}
           </Button>
           <Button
+            busy={busy}
             disabled={busy}
             onClick={onConfirm}
             type="button"

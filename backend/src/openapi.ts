@@ -178,6 +178,8 @@ const routes: RouteDefinition[] = [
   { method: "patch", path: "/api/shelves/{id}", tag: "Shelves", summary: "Update a storage container", success: 200, params: idParams, body: updateShelfSchema },
   { method: "delete", path: "/api/shelves/{id}", tag: "Shelves", summary: "Delete an empty storage container", success: 204, params: idParams },
   { method: "get", path: "/api/games", tag: "Games", summary: "Search and list library games", success: 200, query: gameListQuerySchema },
+  { method: "get", path: "/api/games/count", tag: "Games", summary: "Count active library games", success: 200 },
+  { method: "get", path: "/api/games/featured", tag: "Games", summary: "Select random featured games", success: 200 },
   { method: "get", path: "/api/games/collection-pulse", tag: "Games", summary: "Get recent collection activity", success: 200 },
   { method: "post", path: "/api/games", tag: "Games", summary: "Add a game to the library", success: 201, body: createGameSchema, errors: [400, 401, 404, 409, 422] },
   { method: "get", path: "/api/games/deleted-matches", tag: "Games", summary: "Find archived games by name", success: 200, query: deletedMatchQuerySchema },

@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button, Eyebrow, FeedbackMessage, Input, Select, Textarea } from "../components/ui";
 import { LibraryNavigation, LibraryRail, LibraryTopbar } from "../components/LibraryChrome";
+import { PulsingGridLoader } from "../components/PulsingGridLoader";
 import { LibraryIcon } from "../components/LibraryIcon";
 import { api, getErrorMessage } from "../lib/api";
 import { getActiveLoans } from "../lib/loans";
@@ -268,7 +269,7 @@ export function Loans({ player, onLogout }: { player: Player; onLogout: () => vo
             <form onSubmit={(event) => void saveLoan(event)}>
               {!editingLoan && (
                 <label>
-                  Loan direction
+                  Loan direction *
                   <Select
                     onChange={(event) => setDraft((current) => ({ ...current, direction: event.target.value as LoanDirection, gameId: "", title: "" }))}
                     value={draft.direction}
@@ -280,7 +281,7 @@ export function Loans({ player, onLogout }: { player: Player; onLogout: () => vo
               )}
               {draft.direction === "LENT" ? (
                 <label>
-                  Game in my collection
+                  Game in my collection *
                   <Select
                     required
                     value={draft.gameId}
@@ -295,26 +296,26 @@ export function Loans({ player, onLogout }: { player: Player; onLogout: () => vo
                 </label>
               ) : (
                 <label>
-                  Borrowed game title
+                  Borrowed game title *
                   <input maxLength={120} required value={draft.title} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} />
                 </label>
               )}
               <label>
-                {draft.direction === "LENT" ? "Lent to" : "Borrowed from"}
+                {draft.direction === "LENT" ? "Lent to" : "Borrowed from"} *
                 <input autoComplete="name" maxLength={100} required value={draft.counterparty} onChange={(event) => setDraft((current) => ({ ...current, counterparty: event.target.value }))} />
               </label>
               <label>
-                Expected return date <span className="loan-editor__optional">(optional)</span>
+                Expected return date
                 <input type="date" value={draft.dueAt} onChange={(event) => setDraft((current) => ({ ...current, dueAt: event.target.value }))} />
               </label>
               <label className="loan-editor__notes">
-                Note <span className="loan-editor__optional">(optional)</span>
+                Note
                 <Textarea className="min-h-[78px] text-sm leading-relaxed" maxLength={2000} rows={3} value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} />
               </label>
               {error && <FeedbackMessage message={error} onDismiss={() => setError("")} />}
               <div className="loan-editor__actions">
                 <Button className="button button--quiet" disabled={saving} onClick={() => setEditorOpen(false)} type="button">Cancel</Button>
-                <Button className="button button--primary" disabled={saving} type="submit">{saving ? "Saving…" : editingLoan ? "Save changes" : "Record loan"}</Button>
+                <Button busy={saving} className="button button--primary" disabled={saving} type="submit">{saving ? "Saving…" : editingLoan ? "Save changes" : "Record loan"}</Button>
               </div>
             </form>
           </section>
@@ -357,7 +358,7 @@ export function Loans({ player, onLogout }: { player: Player; onLogout: () => vo
             <FeedbackMessage message={loadError} onDismiss={() => setLoadError("")} onRetry={() => setRevision((value) => value + 1)} />
           </section>
         ) : loading ? (
-          <p className="loans-empty" role="status">Opening the loan ledger…</p>
+          <div className="loans-empty"><PulsingGridLoader label="Opening the loan ledger…" size="lg" /></div>
         ) : loans.length ? (
           <section aria-label="Game loans" className="loan-list" aria-live="polite">
             {loans.map((loan) => {
@@ -389,14 +390,14 @@ export function Loans({ player, onLogout }: { player: Player; onLogout: () => vo
                       {loan.returnedAt ? "Returned" : loan.direction === "LENT" ? "Out on loan" : "Borrowed"}
                     </span>
                     <Button className="button button--quiet" disabled={busyLoanId === loan.id} onClick={() => openEdit(loan)} type="button">Edit</Button>
-                    <Button className="button button--quiet" disabled={busyLoanId === loan.id} onClick={() => void updateReturnStatus(loan)} type="button">
+                    <Button busy={busyLoanId === loan.id} className="button button--quiet" disabled={busyLoanId === loan.id} onClick={() => void updateReturnStatus(loan)} type="button">
                       {busyLoanId === loan.id ? "Saving…" : loan.returnedAt ? "Reopen loan" : "Mark returned"}
                     </Button>
                     {pendingDelete?.id === loan.id ? (
                       <div className="loan-card__confirm">
                         <span>Delete this loan record?</span>
                         <Button className="button button--quiet" disabled={deleting} onClick={() => setPendingDelete(null)} type="button">Keep record</Button>
-                        <Button className="button button--danger" disabled={deleting} onClick={() => void deleteLoan()} type="button">{deleting ? "Deleting…" : "Delete"}</Button>
+                        <Button busy={deleting} className="button button--danger" disabled={deleting} onClick={() => void deleteLoan()} type="button">{deleting ? "Deleting…" : "Delete"}</Button>
                       </div>
                     ) : (
                       <Button className="button button--quiet loan-card__delete" onClick={() => setPendingDelete(loan)} type="button">Delete</Button>

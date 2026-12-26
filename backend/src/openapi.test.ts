@@ -12,7 +12,7 @@ test("documents every backend endpoint with a tag, summary, and responses", () =
     }),
   );
 
-  assert.equal(operations.length, 77);
+  assert.equal(operations.length, 79);
   for (const operation of operations) {
     assert.ok(operation.summary);
     assert.ok(operation.tags?.length);
